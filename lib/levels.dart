@@ -1,0 +1,108 @@
+/// キーボードの段 (JIS配列の英字部分)。
+const keyRows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+
+/// JIS配列での各段の左端のずれ (キー幅単位)。
+const rowOffsets = [0.0, 0.25, 0.75];
+
+const allLetters = 'QWERTYUIOPASDFGHJKLZXCVBNM';
+
+enum Finger {
+  leftPinky,
+  leftRing,
+  leftMiddle,
+  leftIndex,
+  rightIndex,
+  rightMiddle,
+  rightRing,
+  rightPinky,
+}
+
+/// ブラインドタッチで [key] を担当する指。
+Finger fingerFor(String key) {
+  switch (key) {
+    case 'Q' || 'A' || 'Z':
+      return Finger.leftPinky;
+    case 'W' || 'S' || 'X':
+      return Finger.leftRing;
+    case 'E' || 'D' || 'C':
+      return Finger.leftMiddle;
+    case 'R' || 'F' || 'V' || 'T' || 'G' || 'B':
+      return Finger.leftIndex;
+    case 'Y' || 'H' || 'N' || 'U' || 'J' || 'M':
+      return Finger.rightIndex;
+    case 'I' || 'K':
+      return Finger.rightMiddle;
+    case 'O' || 'L':
+      return Finger.rightRing;
+    default:
+      return Finger.rightPinky;
+  }
+}
+
+class Level {
+  const Level({
+    required this.id,
+    required this.name,
+    required this.rows,
+    required this.keys,
+    required this.hint,
+    this.durationMs = 45000,
+    this.speed = 1.0,
+  });
+
+  /// 「群-番号」形式 (例: 1-3)
+  final String id;
+  final String name;
+
+  /// 画面に出す段 ([keyRows] のインデックス)。
+  final List<int> rows;
+
+  /// ワニが出てくるキー。段にあってもここに無いキーは使わない穴になる。
+  final String keys;
+
+  final String hint;
+  final double durationMs;
+
+  /// 出現間隔と顔を出している時間の速さ。1.0 が基準で、大きいほど速い。
+  final double speed;
+}
+
+class LevelGroup {
+  const LevelGroup({
+    required this.number,
+    required this.name,
+    required this.levels,
+  });
+
+  final int number;
+  final String name;
+
+  /// 空のときは準備中。
+  final List<Level> levels;
+}
+
+const levelGroups = [
+  LevelGroup(
+    number: 1,
+    name: 'キーたんたい',
+    levels: [
+      Level(
+        id: '1-1',
+        name: 'ホームぎょう',
+        rows: [1],
+        keys: 'ASDFJKL',
+        hint: 'F と J の でっぱりに ひとさしゆびを のせよう',
+      ),
+      Level(
+        id: '1-2',
+        name: 'ぜんぶ ミックス',
+        rows: [0, 1, 2],
+        keys: allLetters,
+        hint: 'うったら いつも ホームポジションに もどろう',
+        speed: 1.1,
+      ),
+    ],
+  ),
+  LevelGroup(number: 2, name: 'ひらがな', levels: []),
+  LevelGroup(number: 3, name: 'たんご', levels: []),
+];
