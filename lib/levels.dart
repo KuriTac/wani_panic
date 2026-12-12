@@ -39,13 +39,25 @@ Finger fingerFor(String key) {
   }
 }
 
+/// 穴の並べ方。
+enum HoleLayout {
+  /// 穴 = キー。穴を JIS 配列の位置に並べる。
+  keyboard,
+
+  /// 穴はキーと関係なく並べる。どの穴からも、使うキーのどれかを持ったワニが出る。
+  free,
+}
+
 class Level {
   const Level({
     required this.id,
     required this.name,
-    required this.rows,
     required this.keys,
     required this.hint,
+    this.rows = const [],
+    this.layout = HoleLayout.keyboard,
+    this.holeCount = 0,
+    this.panicAtMs,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -54,8 +66,19 @@ class Level {
   final String id;
   final String name;
 
-  /// 画面に出す段 ([keyRows] のインデックス)。
+  /// 画面に出す段 ([keyRows] のインデックス)。[HoleLayout.keyboard] のときだけ使う。
   final List<int> rows;
+
+  final HoleLayout layout;
+
+  /// 穴の数。[HoleLayout.free] のときだけ使う。
+  final int holeCount;
+
+  /// パニックタイム (ワニが怒って出かたが速くなる) が始まる時刻。null ならなし。
+  final double? panicAtMs;
+
+  /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
+  bool get isWani => layout == HoleLayout.free;
 
   /// ワニが出てくるキー。段にあってもここに無いキーは使わない穴になる。
   final String keys;
@@ -89,8 +112,10 @@ const levelGroups = [
       Level(
         id: '1-1',
         name: 'ホームぎょう',
-        rows: [1],
-        keys: 'ASDFJKL',
+        keys: 'ASDFGHJKL',
+        layout: HoleLayout.free,
+        holeCount: 12,
+        panicAtMs: 33000,
         hint: 'F と J の でっぱりに ひとさしゆびを のせよう',
       ),
       Level(

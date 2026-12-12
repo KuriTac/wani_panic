@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -251,7 +253,9 @@ class _Header extends StatelessWidget {
           ),
           SizedBox(
             width: 280,
-            child: game.combo >= 2
+            child: game.panic
+                ? _PanicBadge(game: game)
+                : game.combo >= 2
                 ? Container(
                     height: 72,
                     alignment: Alignment.center,
@@ -297,6 +301,50 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// パニックタイム中に、ヘッダーの真ん中で点滅する札。コンボ数も小さく出す。
+class _PanicBadge extends StatelessWidget {
+  const _PanicBadge({required this.game});
+
+  final GameController game;
+
+  @override
+  Widget build(BuildContext context) {
+    final pulse = 0.5 + 0.5 * sin(game.elapsedMs / 120);
+    return Container(
+      height: 80,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Color.lerp(AppColors.panic, AppColors.orangeDark, pulse),
+        borderRadius: BorderRadius.circular(40),
+        border: Border.all(color: Colors.white, width: 3),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text(
+            'パニックタイム!',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              height: 1.1,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          if (game.combo >= 2)
+            Text(
+              '${game.combo} コンボ',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                height: 1.1,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TimeBar extends StatelessWidget {
   const _TimeBar({required this.game});
 
@@ -314,7 +362,7 @@ class _TimeBar extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: 1 - game.progress,
                 minHeight: 20,
-                color: AppColors.orange,
+                color: game.panic ? AppColors.panic : AppColors.orange,
                 backgroundColor: AppColors.track,
               ),
             ),
@@ -340,6 +388,7 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (game.level.layout == HoleLayout.free) return _WaniField(game: game);
     final rows = game.level.rows;
     final multiRow = rows.length > 1;
 
@@ -399,6 +448,88 @@ class _Field extends StatelessWidget {
   }
 }
 
+/// 穴とキーが関係ないレベルの畑。穴を奥と手前の2列に、互い違いに並べる。
+/// 噛まれると畑が揺れて赤く光り、パニックタイムは畑が赤っぽくなる。
+class _WaniField extends StatelessWidget {
+  const _WaniField({required this.game});
+
+  final GameController game;
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = freeHoleIds(game.level);
+    final back = ids.sublist(0, (ids.length / 2).ceil());
+    final front = ids.sublist(back.length);
+    final bite = game.biteFlashMs / 400;
+    final panicPulse = game.panic ? 0.5 + 0.5 * sin(game.elapsedMs / 200) : 0.0;
+
+    var color = AppColors.field;
+    if (game.panic) {
+      color = Color.lerp(color, AppColors.angry, 0.12 + 0.08 * panicPulse)!;
+    }
+    if (bite > 0) color = Color.lerp(color, AppColors.miss, 0.45 * bite)!;
+
+    return Transform.translate(
+      offset: Offset(sin(game.biteFlashMs / 25) * 10 * bite, 0),
+      child: Container(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final columns = max(back.length, front.length) + 0.5;
+            final unit = min(c.maxWidth / (columns * 1.3), 140.0);
+            final step = unit * 1.3;
+
+            Widget row(
+              List<String> holes,
+              double y,
+              double scale,
+              double shift,
+            ) {
+              final u = unit * scale;
+              final width = (holes.length - 1) * step + u;
+              final left = (c.maxWidth - width) / 2 + shift;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  for (var i = 0; i < holes.length; i++)
+                    Positioned(
+                      left: left + i * step,
+                      // 穴の上端が y に来るように置く (ワニの分だけ上に余白がある)
+                      top: y - u,
+                      child: CrocHole(
+                        letter: game.holes[holes[i]]!.letter,
+                        hole: game.holes[holes[i]]!,
+                        active: true,
+                        wrong: false,
+                        unit: u,
+                        wani: true,
+                      ),
+                    ),
+                ],
+              );
+            }
+
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: row(back, c.maxHeight * 0.4, 0.88, -step * 0.25),
+                ),
+                Positioned.fill(
+                  child: row(front, c.maxHeight * 0.78, 1.0, step * 0.25),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _HintBar extends StatelessWidget {
   const _HintBar({required this.game});
 
@@ -407,8 +538,36 @@ class _HintBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wrong = game.wrongKey;
-    // 画面に無いキーを押したときは、何を押したかを出す
-    final showWrong = wrong != null && !game.holes.containsKey(wrong);
+    // 画面に無いキーを押したときは、何を押したかを出す。
+    // 穴の下にキーの札が無いレベルでは、間違えたらいつも出す
+    final showWrong =
+        wrong != null && (game.level.isWani || !game.holes.containsKey(wrong));
+    final toPanic = game.secondsToPanic;
+    final panicSoon =
+        !showWrong &&
+        game.phase == GamePhase.playing &&
+        toPanic != null &&
+        toPanic <= 3;
+    if (panicSoon) {
+      return Container(
+        height: 84,
+        margin: const EdgeInsets.fromLTRB(36, 16, 36, 24),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFE3DF),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.panic, width: 2),
+        ),
+        child: Text(
+          'あと $toPanic びょうで パニックタイム! ワニが おこるよ',
+          style: const TextStyle(
+            color: AppColors.panic,
+            fontSize: 26,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
     return Container(
       height: 84,
       margin: const EdgeInsets.fromLTRB(36, 16, 36, 24),
@@ -488,6 +647,15 @@ class _ReadyPanel extends StatelessWidget {
           'つかう キー: ${level.keys.split('').join(' ')}',
           style: const TextStyle(fontSize: 22, color: AppColors.text),
         ),
+        if (level.isWani) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'ワニが もっている キーを うって たたこう。\n'
+            'おそいと ワニが せまってきて ガブッ! と かまれるよ',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 20, color: AppColors.text),
+          ),
+        ],
         if (top case final top?) ...[
           const SizedBox(height: 8),
           Text(
@@ -585,7 +753,8 @@ class _ResultPanel extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'たたいた ${game.hits}  ・  ミス ${game.misses}\n'
+          'たたいた ${game.hits}  ・  ミス ${game.misses}'
+          '${game.level.isWani ? ' (かまれた ${game.bites})' : ''}\n'
           'さいだい ${game.maxCombo} コンボ',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 22, color: AppColors.text),

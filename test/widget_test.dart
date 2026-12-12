@@ -27,13 +27,46 @@ void main() {
         final events = buildSchedule(level);
         expect(events, isNotEmpty, reason: level.id);
         final busyUntil = <String, double>{};
+        final keyUpUntil = <String, double>{};
+        final holeIds = level.layout == HoleLayout.free
+            ? freeHoleIds(level)
+            : level.keys.split('');
+        final showMs = level.isWani
+            ? GameController.biteShowMs
+            : GameController.escapeShowMs;
         for (final e in events) {
           expect(level.keys, contains(e.key));
-          expect(e.atMs, greaterThanOrEqualTo(busyUntil[e.key] ?? 0));
+          expect(holeIds, contains(e.hole));
+          expect(e.atMs, greaterThanOrEqualTo(busyUntil[e.hole] ?? 0));
+          // 同じキーのワニが同時に2匹出ない
+          expect(e.atMs, greaterThanOrEqualTo(keyUpUntil[e.key] ?? 0));
           expect(e.atMs + e.upMs, lessThanOrEqualTo(level.durationMs));
-          busyUntil[e.key] = e.atMs + e.upMs + GameController.escapeShowMs;
+          busyUntil[e.hole] = e.atMs + e.upMs + showMs;
+          keyUpUntil[e.key] = e.atMs + e.upMs;
         }
       }
+    });
+
+    test('1-1 は9キーぜんぶが、いろいろな穴から出る', () {
+      final level = levelById('1-1');
+      final events = buildSchedule(level);
+      expect(events.map((e) => e.key).toSet(), level.keys.split('').toSet());
+      expect(events.map((e) => e.hole).toSet().length, level.holeCount);
+    });
+
+    test('パニックタイムは出かたが速くなる', () {
+      final level = levelById('1-1');
+      final events = buildSchedule(level);
+      double gap(Iterable<SpawnEvent> es) {
+        final list = es.toList();
+        return (list.last.atMs - list.first.atMs) / (list.length - 1);
+      }
+
+      final before = events.where((e) => e.atMs < level.panicAtMs!);
+      final during = events.where((e) => e.atMs >= level.panicAtMs!);
+      expect(during.length, greaterThan(3));
+      expect(gap(during), lessThan(gap(before) * 0.7));
+      expect(during.first.upMs, lessThan(before.last.upMs));
     });
   });
 
@@ -48,7 +81,7 @@ void main() {
     });
 
     test('出た瞬間に叩くと満点の得点', () {
-      expect(game.holes[first.key]!.state, CrocState.up);
+      expect(game.holes[first.hole]!.state, CrocState.up);
       expect(game.pressKey(first.key), isTrue);
       expect(game.score, 150);
       expect(game.combo, 1);
@@ -64,8 +97,53 @@ void main() {
 
     test('叩かないと逃げてミスになる', () {
       game.tick(first.upMs + 1);
-      expect(game.holes[first.key]!.state, isNot(CrocState.up));
+      expect(game.holes[first.hole]!.state, isNot(CrocState.up));
       expect(game.misses, greaterThanOrEqualTo(1));
+    });
+
+    test('ワニは迫ってきて、間に合わないと噛まれて大きく減点', () {
+      final hole = game.holes[first.hole]!;
+      expect(hole.approach, closeTo(0, 0.01));
+      game.tick(first.upMs / 2);
+      expect(hole.approach, closeTo(0.5, 0.05));
+      game.tick(first.upMs / 2 + 1);
+      expect(hole.state, CrocState.escaped);
+      expect(game.bites, 1);
+      expect(game.biteFlashMs, greaterThan(0));
+      expect(game.score, 0);
+    });
+
+    test('叩くとワニがセリフを言う', () {
+      game.pressKey(first.key);
+      expect(game.holes[first.hole]!.state, CrocState.hit);
+      expect(game.holes[first.hole]!.reaction, isNotEmpty);
+    });
+
+    test('パニックタイムに出たワニは怒っている', () {
+      game.start();
+      final panicEvent = game.schedule.firstWhere(
+        (e) => e.atMs >= game.level.panicAtMs!,
+      );
+      var t = 0.0;
+      while (t < panicEvent.atMs) {
+        game.tick(50);
+        t += 50;
+      }
+      expect(game.panic, isTrue);
+      expect(game.holes[panicEvent.hole]!.angry, isTrue);
+    });
+
+    test('1-2 は今までどおり穴 = キーで、噛まれない', () {
+      final mix = GameController(levelById('1-2'))..start();
+      expect(mix.holes.length, 26);
+      final e = mix.schedule.first;
+      expect(e.hole, e.key);
+      mix
+        ..tick(e.atMs)
+        ..tick(e.upMs + 1);
+      expect(mix.holes[e.key]!.state, CrocState.escaped);
+      expect(mix.bites, 0);
+      expect(mix.panic, isFalse);
     });
 
     test('全部すぐ叩くと満点になる', () {

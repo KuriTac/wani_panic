@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../game_controller.dart';
@@ -5,8 +7,12 @@ import '../levels.dart';
 import '../theme.dart';
 import 'croc_painter.dart';
 
-/// 1つのキーに対応する穴と、そこから出るワニ、キーの札。
+/// 穴と、そこから出るワニ、キーの札。
 /// 見た目はすべて [hole] の状態と残り時間から決まるので、毎フレーム作り直す。
+///
+/// [wani] が true のときはワニワニらしい動きになる:
+/// 穴の下にキーの札を出さず、ワニは顔を出したまま迫ってきて、
+/// 間に合わないと大きく噛みつく。叩くとセリフを言ってひっくり返る。
 class CrocHole extends StatelessWidget {
   const CrocHole({
     super.key,
@@ -15,10 +21,14 @@ class CrocHole extends StatelessWidget {
     required this.active,
     required this.wrong,
     required this.unit,
+    this.wani = false,
   });
 
   final String letter;
   final Hole hole;
+
+  /// ワニワニらしい動きにするか。
+  final bool wani;
 
   /// このレベルで使うキーか。
   final bool active;
@@ -38,6 +48,7 @@ class CrocHole extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (wani) return _waniBuild();
     return SizedBox(
       width: unit,
       height: unit * 1.95,
@@ -129,7 +140,150 @@ class CrocHole extends StatelessWidget {
     ];
   }
 
-  List<Widget> _hitEffects(double t) {
+  // ---- ワニワニらしい動き ----
+
+  Widget _waniBuild() {
+    return SizedBox(
+      width: unit,
+      height: unit * 1.4,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: unit * 0.02,
+            top: _holeTop,
+            width: unit * 0.96,
+            height: unit * 0.34,
+            child: CustomPaint(
+              painter: HolePainter(active: true, danger: hole.approach),
+            ),
+          ),
+          if (hole.state != CrocState.hidden) ..._waniCroc(),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _waniCroc() {
+    var rise = 1.0;
+    var scale = 1.0;
+    var dx = 0.0;
+    var angle = 0.0;
+    var squash = 1.0;
+    var mood = CrocMood.alert;
+    var danger = 0.0;
+    var t = 0.0;
+
+    switch (hole.state) {
+      case CrocState.up:
+        final a = hole.approach;
+        rise = ((hole.upMs - hole.remainingMs) / _riseMs).clamp(0.0, 1.0);
+        // 顔を出したまま、少しずつ前に迫ってくる (大きくなる)
+        scale = 1 + 0.55 * a;
+        danger = ((a - 0.5) / 0.5).clamp(0.0, 1.0);
+        // 噛みつく寸前はガタガタ震える
+        if (a > 0.7) {
+          dx = sin(hole.remainingMs / 18) * unit * 0.04 * (a - 0.7) / 0.3;
+        }
+        if (a > 0.75) mood = CrocMood.biting;
+      case CrocState.hit:
+        t = 1 - hole.remainingMs / GameController.reactShowMs;
+        mood = CrocMood.bonked;
+        // ぐらぐら揺れて、つぶれて、引っ込む
+        angle = sin(t * pi * 5) * 0.25 * (1 - t);
+        squash = t < 0.15 ? 1 - t * 1.5 : 0.78 + 0.22 * ((t - 0.15) / 0.85);
+        rise = t < 0.55 ? 1.0 : 1 - (t - 0.55) / 0.45;
+      case CrocState.escaped:
+        t = 1 - hole.remainingMs / GameController.biteShowMs;
+        mood = CrocMood.biting;
+        danger = 1;
+        // ガブッと飛びかかってから、引っ込む
+        scale = 1.55 + 0.45 * sin((t / 0.35).clamp(0.0, 1.0) * pi / 2);
+        rise = t < 0.7 ? 1.0 : 1 - (t - 0.7) / 0.3;
+      case CrocState.hidden:
+        break;
+    }
+
+    final crocH = unit * 0.86;
+    final top = _clipBottom + (_upTop - _clipBottom) * rise;
+    const room = 2.5; // 大きくなったワニが収まるよう、上に広く取る
+
+    return [
+      Positioned(
+        left: -unit * 0.6,
+        top: -unit * room,
+        width: unit * 2.2,
+        height: _clipBottom + unit * room,
+        child: ClipRect(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: unit * 0.6 + (unit - _crocWidth) / 2 + dx,
+                top: top + unit * room,
+                width: _crocWidth,
+                height: crocH,
+                child: Transform(
+                  // 穴のふちを支点に大きくする
+                  alignment: const Alignment(0, 0.6),
+                  transform: Matrix4.identity()
+                    ..rotateZ(angle)
+                    ..scaleByDouble(scale, scale * squash, 1, 1),
+                  child: _Croc(
+                    letter: hole.letter,
+                    mood: mood,
+                    unit: unit,
+                    angry: hole.angry,
+                    danger: danger,
+                    bigSign: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      if (hole.state == CrocState.hit) ..._hitEffects(t, wani: true),
+      if (hole.state == CrocState.escaped) ..._biteEffects(t),
+    ];
+  }
+
+  List<Widget> _biteEffects(double t) {
+    final fade = t < 0.7 ? 1.0 : (1 - t) / 0.3;
+    return [
+      Positioned(
+        left: -unit * 0.6,
+        width: unit * 2.2,
+        top: -unit * 0.9 - t * unit * 0.2,
+        child: Opacity(
+          opacity: fade.clamp(0.0, 1.0),
+          child: Column(
+            children: [
+              Text(
+                'ガブッ!',
+                style: TextStyle(
+                  color: AppColors.miss,
+                  fontSize: unit * 0.36,
+                  fontWeight: FontWeight.w900,
+                  shadows: const [Shadow(color: Colors.white, blurRadius: 6)],
+                ),
+              ),
+              Text(
+                '-${GameController.bitePenalty}',
+                style: TextStyle(
+                  color: AppColors.miss,
+                  fontSize: unit * 0.22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _hitEffects(double t, {bool wani = false}) {
     final swing = (t / 0.2).clamp(0.0, 1.0);
     final fade = (1 - t).clamp(0.0, 1.0);
     return [
@@ -158,6 +312,16 @@ class CrocHole extends StatelessWidget {
             ),
           ),
         ),
+      if (wani)
+        Positioned(
+          left: -unit * 0.5,
+          width: unit * 2.0,
+          top: -unit * 0.75,
+          child: Opacity(
+            opacity: t < 0.75 ? 1.0 : (1 - t) / 0.25,
+            child: Center(child: _SpeechBubble(hole.reaction, unit: unit)),
+          ),
+        ),
       Positioned(
         left: -unit * 0.4,
         width: unit * 1.8,
@@ -179,36 +343,87 @@ class CrocHole extends StatelessWidget {
   }
 }
 
-class _Croc extends StatelessWidget {
-  const _Croc({required this.letter, required this.mood, required this.unit});
+class _SpeechBubble extends StatelessWidget {
+  const _SpeechBubble(this.text, {required this.unit});
 
-  final String letter;
-  final CrocMood mood;
+  final String text;
   final double unit;
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: unit * 0.12,
+        vertical: unit * 0.05,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(unit * 0.2),
+        border: Border.all(color: AppColors.crocDark, width: 2),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: unit * 0.17,
+          height: 1.1,
+          fontWeight: FontWeight.w800,
+          color: AppColors.crocDark,
+        ),
+      ),
+    );
+  }
+}
+
+class _Croc extends StatelessWidget {
+  const _Croc({
+    required this.letter,
+    required this.mood,
+    required this.unit,
+    this.angry = false,
+    this.danger = 0,
+    this.bigSign = false,
+  });
+
+  final String letter;
+  final CrocMood mood;
+  final double unit;
+  final bool angry;
+  final double danger;
+
+  /// 穴の下にキーの札が無いレベルでは、ワニの札を大きく、指の色にする。
+  final bool bigSign;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fingerBg, fingerBorder) = fingerColors(fingerFor(letter));
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Positioned.fill(child: CustomPaint(painter: CrocPainter(mood))),
+        Positioned.fill(
+          child: CustomPaint(
+            painter: CrocPainter(mood, angry: angry, danger: danger),
+          ),
+        ),
         // ワニが持つキーの札
         Positioned(
-          left: unit * 0.22,
-          right: unit * 0.22,
-          top: unit * 0.58,
-          height: unit * 0.26,
+          left: unit * (bigSign ? 0.16 : 0.22),
+          right: unit * (bigSign ? 0.16 : 0.22),
+          top: unit * (bigSign ? 0.52 : 0.58),
+          height: unit * (bigSign ? 0.34 : 0.26),
           child: Container(
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: bigSign ? fingerBg : Colors.white,
               borderRadius: BorderRadius.circular(unit * 0.06),
-              border: Border.all(color: AppColors.holeRim, width: 2),
+              border: Border.all(
+                color: bigSign ? fingerBorder : AppColors.holeRim,
+                width: bigSign ? 3 : 2,
+              ),
             ),
             child: Text(
               letter,
               style: TextStyle(
-                fontSize: unit * 0.18,
+                fontSize: unit * (bigSign ? 0.26 : 0.18),
                 height: 1,
                 fontWeight: FontWeight.w700,
                 color: const Color(0xFF333333),

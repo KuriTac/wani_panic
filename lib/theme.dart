@@ -22,6 +22,8 @@ abstract final class AppColors {
   static const mouth = Color(0xFF7A1E2C);
   static const points = Color(0xFFE0531B);
   static const miss = Color(0xFFD93025);
+  static const angry = Color(0xFFE0533A);
+  static const panic = Color(0xFFC62828);
 }
 
 /// 指ごとのキーの色 (背景, 枠)。
