@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wani_panic/game_controller.dart';
+import 'package:wani_panic/kana.dart';
 import 'package:wani_panic/levels.dart';
 import 'package:wani_panic/main.dart';
 import 'package:wani_panic/ranking.dart';
@@ -161,6 +162,115 @@ void main() {
       game.tick(game.level.durationMs);
       expect(game.phase, GamePhase.finished);
       expect(game.score, game.maxScore);
+    });
+  });
+
+  group('ひらがな (2-1)', () {
+    late GameController game;
+
+    /// [kanas] のワニだけを、穴 0, 1, ... に出した状態にする。
+    void show(List<String> kanas) {
+      game = GameController(levelById('2-1'))..start();
+      for (var i = 0; i < kanas.length; i++) {
+        game.holes['$i']!
+          ..state = CrocState.up
+          ..letter = kanas[i]
+          ..upMs = 4000
+          ..remainingMs = 4000;
+      }
+    }
+
+    bool type(String keys) {
+      var hit = false;
+      for (final k in keys.split('')) {
+        hit = game.pressKey(k) || hit;
+      }
+      return hit;
+    }
+
+    test('50音は46文字で、全部に打ち方がある', () {
+      expect(seionKana.length, 46);
+      for (final k in seionKana.split('')) {
+        expect(romajiTable[k], isNotEmpty, reason: k);
+      }
+    });
+
+    test('SI でも SHI でも し を叩ける', () {
+      show(['し']);
+      expect(type('SI'), isTrue);
+      show(['し']);
+      expect(type('SH'), isFalse);
+      expect(game.spellingShownFor(game.holes['0']!), 'SHI');
+      expect(game.typedCountFor(game.holes['0']!), 2);
+      expect(type('I'), isTrue);
+      expect(game.misses, 0);
+    });
+
+    test('TI / CHI、TU / TSU、HU / FU も受け付ける', () {
+      for (final (kana, keys) in [
+        ('ち', 'TI'),
+        ('ち', 'CHI'),
+        ('つ', 'TU'),
+        ('つ', 'TSU'),
+        ('ふ', 'HU'),
+        ('ふ', 'FU'),
+      ]) {
+        show([kana]);
+        expect(type(keys), isTrue, reason: '$kana $keys');
+      }
+    });
+
+    test('ん は N 1回でも NN でもよく、続けた N はミスにしない', () {
+      show(['ん']);
+      expect(type('N'), isTrue);
+      expect(type('N'), isFalse);
+      expect(game.misses, 0);
+      show(['ん']);
+      expect(type('NN'), isTrue);
+      expect(game.misses, 0);
+    });
+
+    test('な がいるときの N は待って、次のキーで ん か な かを決める', () {
+      show(['ん', 'な']);
+      expect(type('N'), isFalse);
+      expect(type('A'), isTrue);
+      expect(game.holes['1']!.state, CrocState.hit);
+      expect(game.holes['0']!.state, CrocState.up);
+
+      show(['ん', 'な', 'か']);
+      type('NK');
+      expect(game.holes['0']!.state, CrocState.hit);
+      expect(type('A'), isTrue);
+      expect(game.holes['2']!.state, CrocState.hit);
+      expect(game.misses, 0);
+    });
+
+    test('合わないキーはミスで、打ちかけは消える', () {
+      show(['か']);
+      type('KI');
+      expect(game.misses, 1);
+      expect(game.typed, '');
+      expect(type('KA'), isTrue);
+    });
+
+    test('補助キーボードは次に押すキーを光らせる', () {
+      show(['し']);
+      expect(game.nextKeys, {'S'});
+      type('S');
+      expect(game.nextKeys, {'H'});
+    });
+
+    test('全部すぐ基本の打ち方で打つと満点になる', () {
+      game = GameController(levelById('2-1'))..start();
+      var t = 0.0;
+      for (final e in game.schedule) {
+        game.tick(e.atMs - t);
+        t = e.atMs;
+        expect(type(spellingsFor(e.key).first), isTrue, reason: e.key);
+      }
+      game.tick(game.level.durationMs);
+      expect(game.score, game.maxScore);
+      expect(game.misses, 0);
     });
   });
 

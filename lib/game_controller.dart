@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'kana.dart';
 import 'levels.dart';
 
 enum GamePhase { ready, playing, finished }
@@ -205,6 +206,12 @@ class GameController extends ChangeNotifier {
 
   int _nextEvent = 0;
 
+  /// ひらがなのレベルで、途中まで打ったローマ字 (大文字)。
+  String typed = '';
+
+  /// 直前に N 1回で ん を叩いたか (続けて押した N はミスにしない)。
+  bool _afterSingleN = false;
+
   double get timeLeftMs => max(0, level.durationMs - elapsedMs);
   int get secondsLeft => (timeLeftMs / 1000).ceil();
   double get progress => (elapsedMs / level.durationMs).clamp(0, 1);
@@ -254,6 +261,8 @@ class GameController extends ChangeNotifier {
     misses = 0;
     bites = 0;
     biteFlashMs = 0;
+    typed = '';
+    _afterSingleN = false;
     wrongKey = null;
     wrongRemainingMs = 0;
     _nextEvent = 0;
@@ -298,6 +307,9 @@ class GameController extends ChangeNotifier {
         ..remainingMs = event.upMs - (elapsedMs - event.atMs);
     }
 
+    // 打っている途中のワニがいなくなったら、打ちかけは消す
+    if (typed.isNotEmpty && _matches(typed).isEmpty) typed = '';
+
     if (wrongRemainingMs > 0) {
       wrongRemainingMs -= dtMs;
       if (wrongRemainingMs <= 0) wrongKey = null;
@@ -315,6 +327,7 @@ class GameController extends ChangeNotifier {
   /// キーが押された。ワニに当たったら true。
   bool pressKey(String key) {
     if (phase != GamePhase.playing) return false;
+    if (level.kana) return _pressKana(key);
     final hole = _holeFor(key);
     // 叩いた直後の連打は数えない
     if (hole?.state == CrocState.hit) return false;
@@ -327,6 +340,115 @@ class GameController extends ChangeNotifier {
       return false;
     }
 
+    _hit(hole);
+    return true;
+  }
+
+  /// 顔を出しているワニのうち、打ち方が [prefix] で始まるもの (ワニ → 打ち方)。
+  Map<Hole, List<String>> _matches(String prefix) => {
+    for (final hole in holes.values)
+      if (hole.state == CrocState.up)
+        if (spellingsFor(
+              hole.letter,
+            ).where((s) => s.startsWith(prefix)).toList()
+            case final list when list.isNotEmpty)
+          hole: list,
+  };
+
+  /// ひらがなのレベルのキー入力。
+  /// 打ちかけ [typed] に続けて、どれかのワニの打ち方の頭に合っていれば受け付ける。
+  /// 打ち方が全部そろったら叩く。ほかのワニの、もっと長い打ち方の途中でもあるとき
+  /// (ん の N と な の NA など) は、次のキーを待ってから決める。
+  bool _pressKana(String key) {
+    final afterSingleN = _afterSingleN;
+    _afterSingleN = false;
+    final next = typed + key;
+    final matches = _matches(next);
+
+    if (matches.isEmpty) {
+      // 待っていた ん (N 1回) は、ここで叩いて、押したキーは打ち直す
+      if (typed.isNotEmpty) {
+        final pending = _matches(
+          typed,
+        ).entries.where((e) => e.value.contains(typed)).firstOrNull;
+        if (pending != null) {
+          final singleN = typed == 'N';
+          typed = '';
+          _hit(pending.key);
+          _afterSingleN = singleN;
+          _pressKana(key);
+          return true;
+        }
+      }
+      // ん を N 1回で叩いた直後の N は、NN と打ったつもりなので数えない
+      if (afterSingleN && key == 'N') {
+        notifyListeners();
+        return false;
+      }
+      typed = '';
+      wrongKey = key;
+      wrongRemainingMs = wrongFlashMs;
+      _miss();
+      notifyListeners();
+      return false;
+    }
+
+    typed = next;
+    final done = matches.entries
+        .where((e) => e.value.contains(next))
+        .firstOrNull;
+    // ほかのワニに、まだ続きのある打ち方があれば待つ
+    final othersLonger = matches.entries.any(
+      (e) => e.key != done?.key && e.value.any((s) => s.length > next.length),
+    );
+    if (done != null && !othersLonger) {
+      typed = '';
+      _hit(done.key);
+      _afterSingleN = next == 'N';
+      return true;
+    }
+    notifyListeners();
+    return false;
+  }
+
+  /// ひらがなのレベルで、[hole] のワニのふりがなとして出す打ち方。
+  /// 打ちかけに合う打ち方があればそれ (SI と打ったら SI)、なければ基本の打ち方。
+  String spellingShownFor(Hole hole) {
+    final spellings = spellingsFor(hole.letter);
+    if (typed.isNotEmpty && hole.state == CrocState.up) {
+      for (final s in spellings) {
+        if (s.startsWith(typed)) return s;
+      }
+    }
+    return spellings.first;
+  }
+
+  /// [hole] のワニについて、打ちかけのうち何文字が合っているか。
+  int typedCountFor(Hole hole) {
+    if (typed.isEmpty || hole.state != CrocState.up) return 0;
+    return spellingShownFor(hole).startsWith(typed) ? typed.length : 0;
+  }
+
+  /// 次に押すキー (補助キーボードで光らせる)。
+  /// 打ちかけがあればその続き、なければ一番あぶない (噛みつきそうな) ワニの最初のキー。
+  Set<String> get nextKeys {
+    final up = [
+      for (final h in holes.values)
+        if (h.state == CrocState.up) h,
+    ];
+    if (up.isEmpty) return {};
+    if (typed.isNotEmpty) {
+      return {
+        for (final h in up)
+          if (typedCountFor(h) > 0 && spellingShownFor(h).length > typed.length)
+            spellingShownFor(h)[typed.length],
+      };
+    }
+    up.sort((a, b) => a.remainingMs.compareTo(b.remainingMs));
+    return {spellingsFor(up.first.letter).first[0]};
+  }
+
+  void _hit(Hole hole) {
     combo++;
     maxCombo = max(maxCombo, combo);
     hits++;
@@ -341,7 +463,6 @@ class GameController extends ChangeNotifier {
       ..lastPoints = points
       ..reaction = crocReactions[(hits - 1) % crocReactions.length];
     notifyListeners();
-    return true;
   }
 
   /// [key] で叩ける穴。顔を出しているワニを優先し、なければ叩いた直後のワニ。

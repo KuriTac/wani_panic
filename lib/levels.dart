@@ -1,3 +1,5 @@
+import 'kana.dart';
+
 /// キーボードの段 (JIS配列の英字部分)。
 const keyRows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 
@@ -59,6 +61,7 @@ class Level {
     this.holeCount = 0,
     this.panicAtMs,
     this.wani = false,
+    this.kana = false,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -77,6 +80,10 @@ class Level {
 
   /// パニックタイム (ワニが怒って出かたが速くなる) が始まる時刻。null ならなし。
   final double? panicAtMs;
+
+  /// ワニがひらがなを持って出るレベルか。[keys] はひらがなの並びになり、
+  /// ローマ字で打って叩く (打ち方は kana.dart の表)。
+  final bool kana;
 
   /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
   /// [HoleLayout.free] のレベルはいつもこの動き。
@@ -132,6 +139,23 @@ const levelGroups = [
       ),
     ],
   ),
-  LevelGroup(number: 2, name: 'ひらがな', levels: []),
+  LevelGroup(
+    number: 2,
+    name: 'ひらがな',
+    levels: [
+      Level(
+        id: '2-1',
+        name: 'ごじゅうおん',
+        keys: seionKana,
+        kana: true,
+        layout: HoleLayout.free,
+        holeCount: 12,
+        durationMs: 60000,
+        panicAtMs: 48000,
+        speed: 0.75,
+        hint: 'ふりがなの とおりに うとう。SI でも SHI でも いいよ',
+      ),
+    ],
+  ),
   LevelGroup(number: 3, name: 'たんご', levels: []),
 ];
