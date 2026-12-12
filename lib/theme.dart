@@ -19,12 +19,26 @@ abstract final class AppColors {
   static const hintBorder = Color(0xFFEBD580);
   static const croc = Color(0xFF6CBF45);
   static const crocDark = Color(0xFF2F6B1F);
+
+  /// 穴から出てくる子の体の色 (体, ふち)。出るたびにランダムで選ぶ。
+  /// 赤とオレンジは「かみつく前」の合図とまぎれるので使わない。
+  static const characters = [
+    (croc, crocDark), // みどり
+    (Color(0xFF5DB8EC), Color(0xFF1D5E8C)), // みずいろ
+    (Color(0xFFF5CF4E), Color(0xFF8A6A10)), // きいろ
+    (Color(0xFFF49BC1), Color(0xFF93305F)), // ピンク
+    (Color(0xFFAE8BE6), Color(0xFF4F2F8E)), // むらさき
+    (Color(0xFFF3F1EA), Color(0xFF6B6658)), // しろ
+  ];
   static const mouth = Color(0xFF7A1E2C);
   static const points = Color(0xFFE0531B);
   static const miss = Color(0xFFD93025);
   static const angry = Color(0xFFE0533A);
   static const panic = Color(0xFFC62828);
 }
+
+/// 出てくる子の色の数 ([AppColors.characters] の長さ)。
+const characterColorCount = 6;
 
 /// 指ごとのキーの色 (背景, 枠)。
 (Color, Color) fingerColors(Finger finger) => switch (finger) {

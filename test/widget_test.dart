@@ -8,6 +8,7 @@ import 'package:wani_panic/kana.dart';
 import 'package:wani_panic/levels.dart';
 import 'package:wani_panic/main.dart';
 import 'package:wani_panic/ranking.dart';
+import 'package:wani_panic/theme.dart';
 
 Level levelById(String id) =>
     levelGroups.expand((g) => g.levels).firstWhere((l) => l.id == id);
@@ -83,6 +84,20 @@ void main() {
       game = GameController(levelById('1-1'))..start();
       first = game.schedule.first;
       game.tick(first.atMs);
+    });
+
+    test('出てくる子の色は、直前の子とちがう色になる', () {
+      expect(characterColorCount, AppColors.characters.length);
+      final colors = <int>[];
+      final g = GameController(levelById('1-1'))..start();
+      for (final e in g.schedule.take(30)) {
+        g.tick(e.atMs - g.elapsedMs);
+        colors.add(g.holes[e.hole]!.colorIndex);
+      }
+      for (var i = 1; i < colors.length; i++) {
+        expect(colors[i], isNot(colors[i - 1]));
+      }
+      expect(colors.toSet().length, greaterThan(3));
     });
 
     test('出た瞬間に叩くと満点の得点', () {

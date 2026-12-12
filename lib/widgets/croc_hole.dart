@@ -127,7 +127,12 @@ class CrocHole extends StatelessWidget {
                 top: top + unit * 0.5,
                 width: _crocWidth,
                 height: unit * 0.86,
-                child: _Croc(letter: letter, mood: mood, unit: unit),
+                child: _Croc(
+                  letter: letter,
+                  mood: mood,
+                  unit: unit,
+                  colorIndex: hole.colorIndex,
+                ),
               ),
             ],
           ),
@@ -259,6 +264,7 @@ class CrocHole extends StatelessWidget {
                     letter: hole.letter,
                     mood: mood,
                     unit: unit,
+                    colorIndex: hole.colorIndex,
                     angry: hole.angry,
                     danger: danger,
                     bigSign: true,
@@ -407,6 +413,7 @@ class _Croc extends StatelessWidget {
     required this.letter,
     required this.mood,
     required this.unit,
+    this.colorIndex = 0,
     this.angry = false,
     this.danger = 0,
     this.bigSign = false,
@@ -420,6 +427,7 @@ class _Croc extends StatelessWidget {
   final String letter;
   final CrocMood mood;
   final double unit;
+  final int colorIndex;
   final bool angry;
   final double danger;
 
@@ -435,7 +443,12 @@ class _Croc extends StatelessWidget {
       children: [
         Positioned.fill(
           child: CustomPaint(
-            painter: CrocPainter(mood, angry: angry, danger: danger),
+            painter: CrocPainter(
+              mood,
+              colorIndex: colorIndex,
+              angry: angry,
+              danger: danger,
+            ),
           ),
         ),
         // ひらがなの札 (上にふりがな、打ったところはオレンジ)

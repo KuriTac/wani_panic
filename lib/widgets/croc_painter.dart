@@ -6,24 +6,35 @@ import '../theme.dart';
 
 enum CrocMood { alert, bonked, biting }
 
-/// 穴から顔を出すワニ。下の方は穴に隠れる前提で、はみ出して描く。
+/// 穴から顔を出す子。下の方は穴に隠れる前提で、はみ出して描く。
 class CrocPainter extends CustomPainter {
-  const CrocPainter(this.mood, {this.angry = false, this.danger = 0});
+  const CrocPainter(
+    this.mood, {
+    this.colorIndex = 0,
+    this.angry = false,
+    this.danger = 0,
+  });
 
   final CrocMood mood;
 
-  /// パニックタイムの怒った顔 (まゆげと赤っぽい色)。
+  /// 体の色 ([AppColors.characters] の番号)。
+  final int colorIndex;
+
+  /// パニックタイムの怒った顔 (まゆげと怒りマーク)。
   final bool angry;
 
-  /// 噛みつく寸前ほど 1 に近づき、色が赤っぽくなる。
+  /// 噛みつく寸前ほど 1 に近づき、まわりの赤いふちが濃くなる。
+  /// 体の色はどの子でも変えず、合図は赤いふちと穴のふちで出す。
   final double danger;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final (body, dark) =
+        AppColors.characters[colorIndex % AppColors.characters.length];
     final stroke = Paint()
-      ..color = AppColors.crocDark
+      ..color = dark
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.035
       ..strokeCap = StrokeCap.round;
@@ -36,9 +47,15 @@ class CrocPainter extends CustomPainter {
       h * 1.3,
       Radius.circular(w * 0.32),
     );
-    var body = AppColors.croc;
-    if (angry) body = Color.lerp(body, AppColors.angry, 0.35)!;
-    if (danger > 0) body = Color.lerp(body, AppColors.angry, danger * 0.45)!;
+    if (danger > 0) {
+      canvas.drawRRect(
+        head.inflate(w * 0.06),
+        Paint()
+          ..color = AppColors.miss.withValues(alpha: 0.35 + 0.55 * danger)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.06,
+      );
+    }
     canvas
       ..drawRRect(head, Paint()..color = body)
       ..drawRRect(head, stroke);
@@ -74,9 +91,32 @@ class CrocPainter extends CustomPainter {
           Offset(w * x - dir * w * 0.14, h * 0.02),
           Offset(w * x + dir * w * 0.1, h * 0.1),
           Paint()
-            ..color = AppColors.crocDark
+            ..color = dark
             ..strokeWidth = w * 0.06
             ..strokeCap = StrokeCap.round,
+        );
+      }
+    }
+
+    // 怒りマーク (右上)
+    if (angry && mood != CrocMood.bonked) {
+      final c = Offset(w * 0.98, -h * 0.02);
+      final r = w * 0.09;
+      final mark = Paint()
+        ..color = AppColors.miss
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.035
+        ..strokeCap = StrokeCap.round;
+      // 上下左右に、外向きにへこんだ弧を4つ並べる (💢 のかたち)
+      for (var i = 0; i < 4; i++) {
+        final a = i * pi / 2;
+        final center = c + Offset(cos(a), sin(a)) * r * 1.75;
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: r),
+          a + pi - pi / 5,
+          pi * 2 / 5,
+          false,
+          mark,
         );
       }
     }
@@ -122,7 +162,7 @@ class CrocPainter extends CustomPainter {
     // びっくりマーク (顔を出したばかりのとき)
     if (mood == CrocMood.alert && !angry && danger == 0) {
       final marks = Paint()
-        ..color = AppColors.crocDark
+        ..color = dark
         ..strokeWidth = w * 0.03
         ..strokeCap = StrokeCap.round;
       canvas
@@ -143,6 +183,7 @@ class CrocPainter extends CustomPainter {
   @override
   bool shouldRepaint(CrocPainter oldDelegate) =>
       oldDelegate.mood != mood ||
+      oldDelegate.colorIndex != colorIndex ||
       oldDelegate.angry != angry ||
       oldDelegate.danger != danger;
 }

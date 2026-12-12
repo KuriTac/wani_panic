@@ -569,7 +569,7 @@ class _HintBar extends StatelessWidget {
 
     final (String text, Color bg, Color border, Color color) = panicSoon
         ? (
-            'あと $toPanic びょうで パニックタイム! ワニが おこるよ',
+            'あと $toPanic びょうで パニックタイム! みんなが おこるよ',
             const Color(0xFFFFE3DF),
             AppColors.panic,
             AppColors.panic,
@@ -772,8 +772,8 @@ class _ReadyPanel extends StatelessWidget {
         if (level.isWani) ...[
           const SizedBox(height: 8),
           Text(
-            '${level.kana ? 'ワニが もっている もじを ローマじで' : 'ワニが もっている キーを'} うって たたこう。\n'
-            'おそいと ワニが せまってきて ガブッ! と かまれるよ',
+            '${level.kana ? 'でてきた こが もっている もじを ローマじで' : 'でてきた こが もっている キーを'} うって たたこう。\n'
+            'おそいと せまってきて ガブッ! と かまれるよ',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 20, color: AppColors.text),
           ),
