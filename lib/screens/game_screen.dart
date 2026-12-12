@@ -506,6 +506,10 @@ class _WaniField extends StatelessWidget {
                         wrong: false,
                         unit: u,
                         wani: true,
+                        furigana: game.level.kana
+                            ? game.spellingShownFor(game.holes[holes[i]]!)
+                            : null,
+                        typedCount: game.typedCountFor(game.holes[holes[i]]!),
                       ),
                     ),
                 ],
@@ -548,43 +552,145 @@ class _HintBar extends StatelessWidget {
         game.phase == GamePhase.playing &&
         toPanic != null &&
         toPanic <= 3;
-    if (panicSoon) {
-      return Container(
-        height: 84,
-        margin: const EdgeInsets.fromLTRB(36, 16, 36, 24),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFE3DF),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.panic, width: 2),
-        ),
-        child: Text(
-          'あと $toPanic びょうで パニックタイム! ワニが おこるよ',
-          style: const TextStyle(
-            color: AppColors.panic,
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-    }
+
+    final (String text, Color bg, Color border, Color color) = panicSoon
+        ? (
+            'あと $toPanic びょうで パニックタイム! ワニが おこるよ',
+            const Color(0xFFFFE3DF),
+            AppColors.panic,
+            AppColors.panic,
+          )
+        : showWrong
+        ? (
+            '$wrong を おしたよ。ゆびの いちを たしかめよう',
+            const Color(0xFFFFE3DF),
+            AppColors.miss,
+            AppColors.miss,
+          )
+        : (
+            game.level.hint,
+            AppColors.hintBg,
+            AppColors.hintBorder,
+            AppColors.text,
+          );
+
+    final message = Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: color,
+        fontSize: game.level.kana ? 22 : 26,
+        fontWeight: panicSoon ? FontWeight.w700 : FontWeight.w400,
+      ),
+    );
+
     return Container(
-      height: 84,
-      margin: const EdgeInsets.fromLTRB(36, 16, 36, 24),
+      height: game.level.kana ? 150 : 84,
+      margin: EdgeInsets.fromLTRB(36, game.level.kana ? 10 : 16, 36, 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: showWrong ? const Color(0xFFFFE3DF) : AppColors.hintBg,
+        color: bg,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border, width: 2),
+      ),
+      child: game.level.kana
+          ? Row(
+              children: [
+                _KeyGuide(
+                  next: game.phase == GamePhase.playing ? game.nextKeys : {},
+                  typed: game.typed,
+                  wrong: showWrong ? wrong : null,
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: message),
+              ],
+            )
+          : message,
+    );
+  }
+}
+
+/// 補助キーボード (JIS配列の英字部分)。次に押すキーを光らせ、
+/// 間違えたキーは赤くする。キーは指ごとの色。
+class _KeyGuide extends StatelessWidget {
+  const _KeyGuide({required this.next, required this.typed, this.wrong});
+
+  final Set<String> next;
+  final String typed;
+  final String? wrong;
+
+  static const _key = 40.0;
+  static const _gap = 4.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var r = 0; r < keyRows.length; r++)
+          Padding(
+            padding: EdgeInsets.only(
+              left: rowOffsets[r] * (_key + _gap),
+              bottom: _gap,
+            ),
+            child: Row(
+              children: [
+                for (final k in keyRows[r].split('')) _cap(k),
+                if (r == 0 && typed.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  Text(
+                    typed,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.orangeDark,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _cap(String k) {
+    final (bg, border) = fingerColors(fingerFor(k));
+    final lit = next.contains(k);
+    final bad = wrong == k;
+    return Container(
+      width: _key,
+      height: _key - 4,
+      margin: const EdgeInsets.only(right: _gap),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bad
+            ? const Color(0xFFFFD6D1)
+            : lit
+            ? const Color(0xFFFFE08A)
+            : bg,
+        borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: showWrong ? AppColors.miss : AppColors.hintBorder,
-          width: 2,
+          color: bad
+              ? AppColors.miss
+              : lit
+              ? AppColors.orangeDark
+              : border,
+          width: lit || bad ? 3 : 1.5,
         ),
+        boxShadow: lit
+            ? const [BoxShadow(color: Color(0xAAFFB020), blurRadius: 10)]
+            : null,
       ),
       child: Text(
-        showWrong ? '$wrong を おしたよ。ゆびの いちを たしかめよう' : game.level.hint,
+        k,
         style: TextStyle(
-          color: showWrong ? AppColors.miss : AppColors.text,
-          fontSize: 26,
+          fontSize: 18,
+          height: 1,
+          fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
+          color: const Color(0xFF333333),
         ),
       ),
     );
@@ -644,13 +750,15 @@ class _ReadyPanel extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'つかう キー: ${level.keys.split('').join(' ')}',
+          level.kana
+              ? 'でてくる もじ: あ〜ん の ${level.keys.length}もじ'
+              : 'つかう キー: ${level.keys.split('').join(' ')}',
           style: const TextStyle(fontSize: 22, color: AppColors.text),
         ),
         if (level.isWani) ...[
           const SizedBox(height: 8),
-          const Text(
-            'ワニが もっている キーを うって たたこう。\n'
+          Text(
+            '${level.kana ? 'ワニが もっている もじを ローマじで' : 'ワニが もっている キーを'} うって たたこう。\n'
             'おそいと ワニが せまってきて ガブッ! と かまれるよ',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 20, color: AppColors.text),

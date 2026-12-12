@@ -121,7 +121,9 @@ class _StageCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  level.keys.length > 10
+                  level.kana
+                      ? 'あ〜ん ${level.keys.length}もじ'
+                      : level.keys.length > 10
                       ? 'A〜Z ぜんぶ'
                       : level.keys.split('').join(' '),
                   style: const TextStyle(fontSize: 16, color: AppColors.text),

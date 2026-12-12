@@ -22,7 +22,15 @@ class CrocHole extends StatelessWidget {
     required this.wrong,
     required this.unit,
     this.wani = false,
+    this.furigana,
+    this.typedCount = 0,
   });
+
+  /// ひらがなのワニのふりがな (ローマ字)。英字のレベルでは null。
+  final String? furigana;
+
+  /// ふりがなのうち、打ち終わった文字数。
+  final int typedCount;
 
   final String letter;
   final Hole hole;
@@ -236,6 +244,8 @@ class CrocHole extends StatelessWidget {
                     angry: hole.angry,
                     danger: danger,
                     bigSign: true,
+                    furigana: furigana,
+                    typedCount: typedCount,
                   ),
                 ),
               ),
@@ -382,7 +392,12 @@ class _Croc extends StatelessWidget {
     this.angry = false,
     this.danger = 0,
     this.bigSign = false,
+    this.furigana,
+    this.typedCount = 0,
   });
+
+  final String? furigana;
+  final int typedCount;
 
   final String letter;
   final CrocMood mood;
@@ -396,6 +411,7 @@ class _Croc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (fingerBg, fingerBorder) = fingerColors(fingerFor(letter));
+    final furigana = this.furigana;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -404,33 +420,82 @@ class _Croc extends StatelessWidget {
             painter: CrocPainter(mood, angry: angry, danger: danger),
           ),
         ),
-        // ワニが持つキーの札
-        Positioned(
-          left: unit * (bigSign ? 0.16 : 0.22),
-          right: unit * (bigSign ? 0.16 : 0.22),
-          top: unit * (bigSign ? 0.52 : 0.58),
-          height: unit * (bigSign ? 0.34 : 0.26),
-          child: Container(
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: bigSign ? fingerBg : Colors.white,
-              borderRadius: BorderRadius.circular(unit * 0.06),
-              border: Border.all(
-                color: bigSign ? fingerBorder : AppColors.holeRim,
-                width: bigSign ? 3 : 2,
+        // ひらがなの札 (上にふりがな、打ったところはオレンジ)
+        if (furigana != null)
+          Positioned(
+            left: unit * 0.1,
+            right: unit * 0.1,
+            // 穴のふちで切れないよう、英字の札より上に置く
+            top: unit * 0.32,
+            height: unit * 0.44,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(unit * 0.06),
+                border: Border.all(color: AppColors.holeRim, width: 3),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: furigana.substring(0, typedCount),
+                          style: const TextStyle(color: AppColors.orangeDark),
+                        ),
+                        TextSpan(text: furigana.substring(typedCount)),
+                      ],
+                    ),
+                    style: TextStyle(
+                      fontSize: unit * 0.13,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  SizedBox(height: unit * 0.02),
+                  Text(
+                    letter,
+                    style: TextStyle(
+                      fontSize: unit * 0.24,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF333333),
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Text(
-              letter,
-              style: TextStyle(
-                fontSize: unit * (bigSign ? 0.26 : 0.18),
-                height: 1,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF333333),
+          )
+        else
+          // ワニが持つキーの札
+          Positioned(
+            left: unit * (bigSign ? 0.16 : 0.22),
+            right: unit * (bigSign ? 0.16 : 0.22),
+            top: unit * (bigSign ? 0.52 : 0.58),
+            height: unit * (bigSign ? 0.34 : 0.26),
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: bigSign ? fingerBg : Colors.white,
+                borderRadius: BorderRadius.circular(unit * 0.06),
+                border: Border.all(
+                  color: bigSign ? fingerBorder : AppColors.holeRim,
+                  width: bigSign ? 3 : 2,
+                ),
+              ),
+              child: Text(
+                letter,
+                style: TextStyle(
+                  fontSize: unit * (bigSign ? 0.26 : 0.18),
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF333333),
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
