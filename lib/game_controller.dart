@@ -10,17 +10,38 @@ enum CrocState { hidden, up, hit, escaped }
 
 /// 決まった時刻に、決まった穴からワニが出る予定。
 class SpawnEvent {
-  const SpawnEvent({required this.atMs, required this.key, required this.upMs});
+  const SpawnEvent({
+    required this.atMs,
+    required this.key,
+    required this.upMs,
+    String? hole,
+  }) : hole = hole ?? key;
 
   final double atMs;
+
+  /// ワニが持っているキー。
   final String key;
+
+  /// ワニが出る穴。穴 = キーのレベルでは [key] と同じ。
+  final String hole;
 
   /// 叩かれなかったときに顔を出している時間。
   final double upMs;
 }
 
 class Hole {
+  Hole(this.letter);
+
   CrocState state = CrocState.hidden;
+
+  /// 今出ている (最後に出た) ワニが持っているキー。
+  String letter;
+
+  /// 叩いたときのワニのセリフ。
+  String reaction = '';
+
+  /// パニックタイム中に出たワニか (怒った顔になる)。
+  bool angry = false;
 
   /// 今の状態が終わるまでの残り時間 (ms)。
   double remainingMs = 0;
@@ -30,11 +51,24 @@ class Hole {
 
   /// 最後に叩いたときの得点。
   int lastPoints = 0;
+
+  /// 顔を出してから、どれだけ迫ってきたか。0 で出たばかり、1 で噛みつく。
+  double get approach =>
+      state == CrocState.up ? (1 - remainingMs / upMs).clamp(0.0, 1.0) : 0;
 }
+
+/// [HoleLayout.free] の穴の名前 (0, 1, 2, ...)。
+List<String> freeHoleIds(Level level) => [
+  for (var i = 0; i < level.holeCount; i++) '$i',
+];
 
 /// レベルごとの出現スケジュール。
 /// 乱数の種をレベルIDから作るので、同じレベルは毎回同じパターンになる。
-List<SpawnEvent> buildSchedule(Level level) {
+List<SpawnEvent> buildSchedule(Level level) => level.layout == HoleLayout.free
+    ? _buildFreeSchedule(level)
+    : _buildKeyboardSchedule(level);
+
+List<SpawnEvent> _buildKeyboardSchedule(Level level) {
   final random = Random(level.id.codeUnits.fold<int>(17, (a, c) => a * 31 + c));
   final keys = level.keys.split('');
   final busyUntil = <String, double>{};
@@ -63,23 +97,83 @@ List<SpawnEvent> buildSchedule(Level level) {
   return events;
 }
 
+/// 穴とキーが関係ないレベルのスケジュール。
+/// 同じ穴には重ならず、同じキーのワニが同時に2匹出ないようにする。
+/// パニックタイムに入ると、出る間隔と迫ってくる時間が短くなる。
+List<SpawnEvent> _buildFreeSchedule(Level level) {
+  final random = Random(level.id.codeUnits.fold<int>(17, (a, c) => a * 31 + c));
+  final keys = level.keys.split('');
+  final holes = freeHoleIds(level);
+  final holeBusyUntil = <String, double>{};
+  final keyBusyUntil = <String, double>{};
+  final events = <SpawnEvent>[];
+  String? lastKey;
+  String? lastHole;
+
+  var t = 1000.0;
+  while (true) {
+    final p = t / level.durationMs;
+    final panic = level.panicAtMs != null && t >= level.panicAtMs!;
+    final upMs = _lerp(3200, 2400, p) * (panic ? 0.75 : 1) / level.speed;
+    if (t + upMs > level.durationMs - 300) break;
+
+    final freeHoles = [
+      for (final h in holes)
+        if ((holeBusyUntil[h] ?? 0) <= t && h != lastHole) h,
+    ];
+    final freeKeys = [
+      for (final k in keys)
+        if ((keyBusyUntil[k] ?? 0) <= t && k != lastKey) k,
+    ];
+    if (freeHoles.isNotEmpty && freeKeys.isNotEmpty) {
+      final hole = freeHoles[random.nextInt(freeHoles.length)];
+      final key = freeKeys[random.nextInt(freeKeys.length)];
+      events.add(SpawnEvent(atMs: t, key: key, upMs: upMs, hole: hole));
+      holeBusyUntil[hole] = t + upMs + GameController.biteShowMs + 200;
+      keyBusyUntil[key] = t + upMs + 100;
+      lastKey = key;
+      lastHole = hole;
+    }
+    t += _lerp(1300, 800, p) * (panic ? 0.55 : 1) / level.speed;
+  }
+  return events;
+}
+
 double _lerp(double a, double b, double t) => a + (b - a) * t;
+
+/// 叩かれたワニのセリフ。順番に使う。
+const crocReactions = ['いてっ!', 'ひえ〜', 'まいった!', 'ぎゃふん', 'おぼえてろ〜', 'くやしい!'];
 
 /// 1回のラウンドの進行と得点を管理する。
 /// UI からは [tick] で時間を進め、[pressKey] で押されたキーを渡す。
 class GameController extends ChangeNotifier {
   GameController(this.level) : schedule = buildSchedule(level) {
-    for (final row in level.rows) {
-      for (final key in keyRows[row].split('')) {
-        holes[key] = Hole();
+    if (level.layout == HoleLayout.free) {
+      for (final id in freeHoleIds(level)) {
+        holes[id] = Hole('');
+      }
+    } else {
+      for (final row in level.rows) {
+        for (final key in keyRows[row].split('')) {
+          holes[key] = Hole(key);
+        }
       }
     }
   }
 
   static const hitShowMs = 450.0;
   static const escapeShowMs = 600.0;
+
+  /// ワニワニらしいレベルで、叩かれたワニがリアクションして引っ込むまで。
+  static const reactShowMs = 800.0;
+
+  /// ワニワニらしいレベルで、噛みついてから引っ込むまで。
+  static const biteShowMs = 800.0;
   static const wrongFlashMs = 300.0;
   static const missPenalty = 10;
+
+  /// 噛まれたときの減点。
+  static const bitePenalty = 30;
 
   final Level level;
   final List<SpawnEvent> schedule;
@@ -94,6 +188,12 @@ class GameController extends ChangeNotifier {
   int maxCombo = 0;
   int hits = 0;
   int misses = 0;
+
+  /// 噛まれた回数 (ワニワニらしいレベルだけ)。
+  int bites = 0;
+
+  /// 噛まれた直後の画面の揺れの残り時間。
+  double biteFlashMs = 0;
 
   /// 直前に間違えて押したキーと、その表示の残り時間。
   String? wrongKey;
@@ -116,6 +216,22 @@ class GameController extends ChangeNotifier {
 
   bool usesKey(String key) => level.keys.contains(key);
 
+  /// パニックタイム中か。
+  bool get panic =>
+      level.panicAtMs != null &&
+      elapsedMs >= level.panicAtMs! &&
+      phase == GamePhase.playing;
+
+  /// パニックタイムまでの残り秒。パニックタイムがない、または始まった後は null。
+  int? get secondsToPanic {
+    final at = level.panicAtMs;
+    if (at == null || elapsedMs >= at) return null;
+    return ((at - elapsedMs) / 1000).ceil();
+  }
+
+  double get _hitShowMs => level.isWani ? reactShowMs : hitShowMs;
+  double get _escapeShowMs => level.isWani ? biteShowMs : escapeShowMs;
+
   /// 基本点 100 + 速さ (最大 50) + コンボ (最大 100)。
   static int pointsFor({required double speedRatio, required int combo}) =>
       100 + (50 * speedRatio.clamp(0, 1)).round() + min(combo - 1, 10) * 10;
@@ -132,6 +248,8 @@ class GameController extends ChangeNotifier {
     maxCombo = 0;
     hits = 0;
     misses = 0;
+    bites = 0;
+    biteFlashMs = 0;
     wrongKey = null;
     wrongRemainingMs = 0;
     _nextEvent = 0;
@@ -142,17 +260,24 @@ class GameController extends ChangeNotifier {
   void tick(double dtMs) {
     if (phase != GamePhase.playing) return;
     elapsedMs += dtMs;
+    if (biteFlashMs > 0) biteFlashMs = max(0, biteFlashMs - dtMs);
 
     for (final hole in holes.values) {
       if (hole.state == CrocState.hidden) continue;
       hole.remainingMs -= dtMs;
       if (hole.remainingMs > 0) continue;
       if (hole.state == CrocState.up) {
-        // 叩かれずに時間切れ
+        // 叩かれずに時間切れ。ワニワニらしいレベルでは噛まれる
         hole
           ..state = CrocState.escaped
-          ..remainingMs = escapeShowMs;
-        _miss();
+          ..remainingMs = _escapeShowMs;
+        if (level.isWani) {
+          bites++;
+          biteFlashMs = 400;
+          _miss(penalty: bitePenalty);
+        } else {
+          _miss();
+        }
       } else {
         hole.state = CrocState.hidden;
       }
@@ -161,8 +286,10 @@ class GameController extends ChangeNotifier {
     while (_nextEvent < schedule.length &&
         schedule[_nextEvent].atMs <= elapsedMs) {
       final event = schedule[_nextEvent++];
-      holes[event.key]!
+      holes[event.hole]!
         ..state = CrocState.up
+        ..letter = event.key
+        ..angry = level.panicAtMs != null && event.atMs >= level.panicAtMs!
         ..upMs = event.upMs
         ..remainingMs = event.upMs - (elapsedMs - event.atMs);
     }
@@ -184,7 +311,7 @@ class GameController extends ChangeNotifier {
   /// キーが押された。ワニに当たったら true。
   bool pressKey(String key) {
     if (phase != GamePhase.playing) return false;
-    final hole = holes[key];
+    final hole = _holeFor(key);
     // 叩いた直後の連打は数えない
     if (hole?.state == CrocState.hit) return false;
 
@@ -206,15 +333,28 @@ class GameController extends ChangeNotifier {
     score += points;
     hole
       ..state = CrocState.hit
-      ..remainingMs = hitShowMs
-      ..lastPoints = points;
+      ..remainingMs = _hitShowMs
+      ..lastPoints = points
+      ..reaction = crocReactions[(hits - 1) % crocReactions.length];
     notifyListeners();
     return true;
   }
 
-  void _miss() {
+  /// [key] で叩ける穴。顔を出しているワニを優先し、なければ叩いた直後のワニ。
+  Hole? _holeFor(String key) {
+    if (level.layout == HoleLayout.keyboard) return holes[key];
+    Hole? recentHit;
+    for (final hole in holes.values) {
+      if (hole.letter != key) continue;
+      if (hole.state == CrocState.up) return hole;
+      if (hole.state == CrocState.hit) recentHit = hole;
+    }
+    return recentHit;
+  }
+
+  void _miss({int penalty = missPenalty}) {
     misses++;
     combo = 0;
-    score = max(0, score - missPenalty);
+    score = max(0, score - penalty);
   }
 }

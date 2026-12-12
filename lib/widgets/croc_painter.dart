@@ -8,9 +8,15 @@ enum CrocMood { alert, bonked, biting }
 
 /// 穴から顔を出すワニ。下の方は穴に隠れる前提で、はみ出して描く。
 class CrocPainter extends CustomPainter {
-  const CrocPainter(this.mood);
+  const CrocPainter(this.mood, {this.angry = false, this.danger = 0});
 
   final CrocMood mood;
+
+  /// パニックタイムの怒った顔 (まゆげと赤っぽい色)。
+  final bool angry;
+
+  /// 噛みつく寸前ほど 1 に近づき、色が赤っぽくなる。
+  final double danger;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -30,8 +36,11 @@ class CrocPainter extends CustomPainter {
       h * 1.3,
       Radius.circular(w * 0.32),
     );
+    var body = AppColors.croc;
+    if (angry) body = Color.lerp(body, AppColors.angry, 0.35)!;
+    if (danger > 0) body = Color.lerp(body, AppColors.angry, danger * 0.45)!;
     canvas
-      ..drawRRect(head, Paint()..color = AppColors.croc)
+      ..drawRRect(head, Paint()..color = body)
       ..drawRRect(head, stroke);
 
     // 目
@@ -54,6 +63,21 @@ class CrocPainter extends CustomPainter {
             w * 0.065,
             Paint()..color = const Color(0xFF1C1C1C),
           );
+      }
+    }
+
+    // 怒ったまゆげ
+    if (angry && mood != CrocMood.bonked) {
+      for (final x in [0.32, 0.68]) {
+        final dir = x < 0.5 ? 1 : -1;
+        canvas.drawLine(
+          Offset(w * x - dir * w * 0.14, h * 0.02),
+          Offset(w * x + dir * w * 0.1, h * 0.1),
+          Paint()
+            ..color = AppColors.crocDark
+            ..strokeWidth = w * 0.06
+            ..strokeCap = StrokeCap.round,
+        );
       }
     }
 
@@ -96,7 +120,7 @@ class CrocPainter extends CustomPainter {
     }
 
     // びっくりマーク (顔を出したばかりのとき)
-    if (mood == CrocMood.alert) {
+    if (mood == CrocMood.alert && !angry && danger == 0) {
       final marks = Paint()
         ..color = AppColors.crocDark
         ..strokeWidth = w * 0.03
@@ -117,21 +141,30 @@ class CrocPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(CrocPainter oldDelegate) => oldDelegate.mood != mood;
+  bool shouldRepaint(CrocPainter oldDelegate) =>
+      oldDelegate.mood != mood ||
+      oldDelegate.angry != angry ||
+      oldDelegate.danger != danger;
 }
 
 /// 穴。使わない穴は点線だけで描く。
 class HolePainter extends CustomPainter {
-  const HolePainter({required this.active});
+  const HolePainter({required this.active, this.danger = 0});
 
   final bool active;
+
+  /// ワニが迫ってくるほど 1 に近づき、穴のふちが赤くなる。
+  final double danger;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     if (active) {
+      final rim = danger > 0.5
+          ? Color.lerp(AppColors.holeRim, AppColors.miss, (danger - 0.5) * 2)!
+          : AppColors.holeRim;
       canvas
-        ..drawOval(rect, Paint()..color = AppColors.holeRim)
+        ..drawOval(rect, Paint()..color = rim)
         ..drawOval(
           Rect.fromLTRB(
             size.width * 0.06,
@@ -157,5 +190,6 @@ class HolePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(HolePainter oldDelegate) => oldDelegate.active != active;
+  bool shouldRepaint(HolePainter oldDelegate) =>
+      oldDelegate.active != active || oldDelegate.danger != danger;
 }
