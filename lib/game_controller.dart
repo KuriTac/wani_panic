@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'kana.dart';
 import 'levels.dart';
+import 'theme.dart' show characterColorCount;
 
 enum GamePhase { ready, playing, finished }
 
@@ -40,6 +41,9 @@ class Hole {
 
   /// 叩いたときのワニのセリフ。
   String reaction = '';
+
+  /// 今出ている子の色 ([AppColors.characters] の番号)。
+  int colorIndex = 0;
 
   /// パニックタイム中に出たワニか (怒った顔になる)。
   bool angry = false;
@@ -247,6 +251,28 @@ class GameController extends ChangeNotifier {
   static int pointsFor({required double speedRatio, required int combo}) =>
       100 + (50 * speedRatio.clamp(0, 1)).round() + min(combo - 1, 10) * 10;
 
+  /// 出てくる子の色を選ぶ。見た目だけなので、スケジュールとは別の乱数を使う。
+  /// 直前に出た子や、いま顔を出している子と同じ色はなるべく避ける。
+  int _pickColor() {
+    final showing = {
+      for (final h in holes.values)
+        if (h.state != CrocState.hidden) h.colorIndex,
+      _lastColor,
+    };
+    final choices = [
+      for (var i = 0; i < characterColorCount; i++)
+        if (!showing.contains(i)) i,
+    ];
+    if (choices.isEmpty) {
+      return (_lastColor + 1 + _colorRandom.nextInt(characterColorCount - 1)) %
+          characterColorCount;
+    }
+    return choices[_colorRandom.nextInt(choices.length)];
+  }
+
+  final _colorRandom = Random();
+  int _lastColor = -1;
+
   void start() {
     for (final hole in holes.values) {
       hole
@@ -299,8 +325,10 @@ class GameController extends ChangeNotifier {
     while (_nextEvent < schedule.length &&
         schedule[_nextEvent].atMs <= elapsedMs) {
       final event = schedule[_nextEvent++];
+      _lastColor = _pickColor();
       holes[event.hole]!
         ..state = CrocState.up
+        ..colorIndex = _lastColor
         ..letter = event.key
         ..angry = level.panicAtMs != null && event.atMs >= level.panicAtMs!
         ..upMs = event.upMs
