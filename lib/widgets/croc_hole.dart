@@ -22,7 +22,11 @@ class CrocHole extends StatelessWidget {
     required this.wrong,
     required this.unit,
     this.wani = false,
+    this.showKeyLabel = true,
   });
+
+  /// 穴の下にキーの札を出すか (穴 = キーのレベル)。[wani] のときだけ使う。
+  final bool showKeyLabel;
 
   final String letter;
   final Hole hole;
@@ -145,7 +149,7 @@ class CrocHole extends StatelessWidget {
   Widget _waniBuild() {
     return SizedBox(
       width: unit,
-      height: unit * 1.4,
+      height: unit * (showKeyLabel ? 1.95 : 1.4),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -159,6 +163,20 @@ class CrocHole extends StatelessWidget {
             ),
           ),
           if (hole.state != CrocState.hidden) ..._waniCroc(),
+          if (showKeyLabel)
+            Positioned(
+              left: unit * 0.24,
+              top: unit * 1.42,
+              width: unit * 0.52,
+              height: unit * 0.52,
+              child: _KeyLabel(
+                letter: letter,
+                active: active,
+                target: hole.state == CrocState.up,
+                wrong: wrong,
+                unit: unit,
+              ),
+            ),
         ],
       ),
     );

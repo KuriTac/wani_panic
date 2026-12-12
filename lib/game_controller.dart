@@ -64,9 +64,8 @@ List<String> freeHoleIds(Level level) => [
 
 /// レベルごとの出現スケジュール。
 /// 乱数の種をレベルIDから作るので、同じレベルは毎回同じパターンになる。
-List<SpawnEvent> buildSchedule(Level level) => level.layout == HoleLayout.free
-    ? _buildFreeSchedule(level)
-    : _buildKeyboardSchedule(level);
+List<SpawnEvent> buildSchedule(Level level) =>
+    level.isWani ? _buildWaniSchedule(level) : _buildKeyboardSchedule(level);
 
 List<SpawnEvent> _buildKeyboardSchedule(Level level) {
   final random = Random(level.id.codeUnits.fold<int>(17, (a, c) => a * 31 + c));
@@ -97,13 +96,15 @@ List<SpawnEvent> _buildKeyboardSchedule(Level level) {
   return events;
 }
 
-/// 穴とキーが関係ないレベルのスケジュール。
+/// ワニワニらしいレベルのスケジュール。ワニが迫ってくる分、顔を出している時間が長い。
 /// 同じ穴には重ならず、同じキーのワニが同時に2匹出ないようにする。
+/// 穴 = キーのレベルでは、穴とキーが同じになる。
 /// パニックタイムに入ると、出る間隔と迫ってくる時間が短くなる。
-List<SpawnEvent> _buildFreeSchedule(Level level) {
+List<SpawnEvent> _buildWaniSchedule(Level level) {
   final random = Random(level.id.codeUnits.fold<int>(17, (a, c) => a * 31 + c));
   final keys = level.keys.split('');
-  final holes = freeHoleIds(level);
+  final keyboard = level.layout == HoleLayout.keyboard;
+  final holes = keyboard ? keys : freeHoleIds(level);
   final holeBusyUntil = <String, double>{};
   final keyBusyUntil = <String, double>{};
   final events = <SpawnEvent>[];
@@ -123,11 +124,14 @@ List<SpawnEvent> _buildFreeSchedule(Level level) {
     ];
     final freeKeys = [
       for (final k in keys)
-        if ((keyBusyUntil[k] ?? 0) <= t && k != lastKey) k,
+        if ((keyBusyUntil[k] ?? 0) <= t &&
+            k != lastKey &&
+            (!keyboard || freeHoles.contains(k)))
+          k,
     ];
     if (freeHoles.isNotEmpty && freeKeys.isNotEmpty) {
-      final hole = freeHoles[random.nextInt(freeHoles.length)];
       final key = freeKeys[random.nextInt(freeKeys.length)];
+      final hole = keyboard ? key : freeHoles[random.nextInt(freeHoles.length)];
       events.add(SpawnEvent(atMs: t, key: key, upMs: upMs, hole: hole));
       holeBusyUntil[hole] = t + upMs + GameController.biteShowMs + 200;
       keyBusyUntil[key] = t + upMs + 100;

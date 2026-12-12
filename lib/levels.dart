@@ -58,6 +58,7 @@ class Level {
     this.layout = HoleLayout.keyboard,
     this.holeCount = 0,
     this.panicAtMs,
+    this.wani = false,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -78,7 +79,10 @@ class Level {
   final double? panicAtMs;
 
   /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
-  bool get isWani => layout == HoleLayout.free;
+  /// [HoleLayout.free] のレベルはいつもこの動き。
+  final bool wani;
+
+  bool get isWani => wani || layout == HoleLayout.free;
 
   /// ワニが出てくるキー。段にあってもここに無いキーは使わない穴になる。
   final String keys;
@@ -112,9 +116,9 @@ const levelGroups = [
       Level(
         id: '1-1',
         name: 'ホームぎょう',
+        rows: [1],
         keys: 'ASDFGHJKL',
-        layout: HoleLayout.free,
-        holeCount: 12,
+        wani: true,
         panicAtMs: 33000,
         hint: 'F と J の でっぱりに ひとさしゆびを のせよう',
       ),
