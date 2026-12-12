@@ -48,11 +48,15 @@ void main() {
       }
     });
 
-    test('1-1 は9キーぜんぶが、いろいろな穴から出る', () {
+    test('1-1 は穴 = キーで、9キーぜんぶが出る', () {
       final level = levelById('1-1');
       final events = buildSchedule(level);
       expect(events.map((e) => e.key).toSet(), level.keys.split('').toSet());
-      expect(events.map((e) => e.hole).toSet().length, level.holeCount);
+      for (final e in events) {
+        expect(e.hole, e.key);
+      }
+      final game = GameController(level);
+      expect(game.holes.keys.join(), 'ASDFGHJKL');
     });
 
     test('パニックタイムは出かたが速くなる', () {

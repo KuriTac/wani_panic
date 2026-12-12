@@ -381,6 +381,22 @@ class _TimeBar extends StatelessWidget {
   }
 }
 
+/// 畑の色。パニックタイムは赤っぽく脈打ち、噛まれた直後は赤く光る。
+Color _fieldColor(GameController game) {
+  var color = AppColors.field;
+  if (game.panic) {
+    final pulse = 0.5 + 0.5 * sin(game.elapsedMs / 200);
+    color = Color.lerp(color, AppColors.angry, 0.12 + 0.08 * pulse)!;
+  }
+  final bite = game.biteFlashMs / 400;
+  if (bite > 0) color = Color.lerp(color, AppColors.miss, 0.45 * bite)!;
+  return color;
+}
+
+/// 噛まれた直後の畑の揺れ。
+Offset _biteShake(GameController game) =>
+    Offset(sin(game.biteFlashMs / 25) * 10 * game.biteFlashMs / 400, 0);
+
 class _Field extends StatelessWidget {
   const _Field({required this.game});
 
@@ -392,26 +408,29 @@ class _Field extends StatelessWidget {
     final rows = game.level.rows;
     final multiRow = rows.length > 1;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.field,
-        borderRadius: BorderRadius.circular(28),
-      ),
-      alignment: Alignment.center,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // 一番長い段 (ずれ込み) と段の数が収まる穴の大きさ
-          final columns = [
-            for (final row in rows)
-              keyRows[row].length + (multiRow ? rowOffsets[row] : 0),
-          ].reduce((a, b) => a > b ? a : b);
-          final unit = [
-            (constraints.maxWidth - 48) / columns,
-            (constraints.maxHeight - 24) / (rows.length * 1.95),
-            120.0,
-          ].reduce((a, b) => a < b ? a : b);
-          return _rows(rows, multiRow, unit);
-        },
+    return Transform.translate(
+      offset: _biteShake(game),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _fieldColor(game),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        alignment: Alignment.center,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 一番長い段 (ずれ込み) と段の数が収まる穴の大きさ
+            final columns = [
+              for (final row in rows)
+                keyRows[row].length + (multiRow ? rowOffsets[row] : 0),
+            ].reduce((a, b) => a > b ? a : b);
+            final unit = [
+              (constraints.maxWidth - 48) / columns,
+              (constraints.maxHeight - 24) / (rows.length * 1.95),
+              120.0,
+            ].reduce((a, b) => a < b ? a : b);
+            return _rows(rows, multiRow, unit);
+          },
+        ),
       ),
     );
   }
@@ -438,6 +457,7 @@ class _Field extends StatelessWidget {
                       active: game.usesKey(letter),
                       wrong: game.wrongKey == letter,
                       unit: unit,
+                      wani: game.level.isWani,
                     ),
                 ],
               ),
@@ -460,20 +480,11 @@ class _WaniField extends StatelessWidget {
     final ids = freeHoleIds(game.level);
     final back = ids.sublist(0, (ids.length / 2).ceil());
     final front = ids.sublist(back.length);
-    final bite = game.biteFlashMs / 400;
-    final panicPulse = game.panic ? 0.5 + 0.5 * sin(game.elapsedMs / 200) : 0.0;
-
-    var color = AppColors.field;
-    if (game.panic) {
-      color = Color.lerp(color, AppColors.angry, 0.12 + 0.08 * panicPulse)!;
-    }
-    if (bite > 0) color = Color.lerp(color, AppColors.miss, 0.45 * bite)!;
-
     return Transform.translate(
-      offset: Offset(sin(game.biteFlashMs / 25) * 10 * bite, 0),
+      offset: _biteShake(game),
       child: Container(
         decoration: BoxDecoration(
-          color: color,
+          color: _fieldColor(game),
           borderRadius: BorderRadius.circular(28),
         ),
         child: LayoutBuilder(
@@ -506,6 +517,7 @@ class _WaniField extends StatelessWidget {
                         wrong: false,
                         unit: u,
                         wani: true,
+                        showKeyLabel: false,
                         furigana: game.level.kana
                             ? game.spellingShownFor(game.holes[holes[i]]!)
                             : null,
@@ -545,7 +557,9 @@ class _HintBar extends StatelessWidget {
     // 画面に無いキーを押したときは、何を押したかを出す。
     // 穴の下にキーの札が無いレベルでは、間違えたらいつも出す
     final showWrong =
-        wrong != null && (game.level.isWani || !game.holes.containsKey(wrong));
+        wrong != null &&
+        (game.level.layout == HoleLayout.free ||
+            !game.holes.containsKey(wrong));
     final toPanic = game.secondsToPanic;
     final panicSoon =
         !showWrong &&
