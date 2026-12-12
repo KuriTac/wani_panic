@@ -3,13 +3,22 @@ import 'package:flutter/material.dart';
 import '../levels.dart';
 import '../ranking.dart';
 import '../theme.dart';
+import '../word_game_controller.dart';
+import '../words.dart';
 import 'game_screen.dart';
+import 'word_game_screen.dart';
+import 'word_settings_screen.dart';
 
 /// レベルは全部、最初から選べる (各レベルを個別に確かめやすくするため)。
 class StageSelectScreen extends StatefulWidget {
-  const StageSelectScreen({super.key, required this.ranking});
+  const StageSelectScreen({
+    super.key,
+    required this.ranking,
+    required this.customWords,
+  });
 
   final Ranking ranking;
+  final CustomWords customWords;
 
   @override
   State<StageSelectScreen> createState() => _StageSelectScreenState();
@@ -25,6 +34,50 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
     // ランキングの表示を更新する
     setState(() {});
   }
+
+  Future<void> _playWords(WordStage stage) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WordGameScreen(stage: stage, ranking: widget.ranking),
+      ),
+    );
+    setState(() {});
+  }
+
+  Future<void> _editWords() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WordSettingsScreen(customWords: widget.customWords),
+      ),
+    );
+    setState(() {});
+  }
+
+  Widget _heading(String text, {Widget? trailing}) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+    child: Row(
+      children: [
+        Text(
+          text,
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w700,
+            color: AppColors.header,
+          ),
+        ),
+        const Spacer(),
+        ?trailing,
+      ],
+    ),
+  );
+
+  Widget _wordCard(WordStage stage, String label, String detail) => _StageCard(
+    label: label,
+    name: stage.name,
+    detail: detail,
+    top: widget.ranking.top(stage.id).firstOrNull,
+    onTap: () => _playWords(stage),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +116,13 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
               children: [
                 for (final level in group.levels)
                   _StageCard(
-                    level: level,
+                    label: 'ステージ ${level.id}',
+                    name: level.name,
+                    detail: level.kana
+                        ? 'あ〜ん ${level.keys.length}もじ'
+                        : level.keys.length > 10
+                        ? 'A〜Z ぜんぶ'
+                        : level.keys.split('').join(' '),
                     top: widget.ranking.top(level.id).firstOrNull,
                     onTap: () => _play(level),
                   ),
@@ -71,6 +130,47 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
             ),
             const SizedBox(height: 24),
           ],
+          _heading('3. たんご'),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              _wordCard(
+                level3Stage,
+                'ステージ ${level3Stage.id}',
+                '2〜3もじ ${level3Words.length}ご から',
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _heading(
+            'ジャンル モード',
+            trailing: OutlinedButton.icon(
+              onPressed: _editWords,
+              icon: const Icon(Icons.edit),
+              label: const Text('ことばを ふやす', style: TextStyle(fontSize: 18)),
+            ),
+          ),
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              for (final genre in wordGenres)
+                _wordCard(
+                  genreStage(genre),
+                  'ジャンル',
+                  '${genre.words.length}ご から',
+                ),
+              _wordCard(
+                customWordsStage(widget.customWords),
+                'ジャンル',
+                widget.customWords.words.isEmpty
+                    ? 'まだ ないよ。ふやしてね'
+                    : '${widget.customWords.words.length}ご から',
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -79,12 +179,16 @@ class _StageSelectScreenState extends State<StageSelectScreen> {
 
 class _StageCard extends StatelessWidget {
   const _StageCard({
-    required this.level,
+    required this.label,
+    required this.name,
+    required this.detail,
     required this.top,
     required this.onTap,
   });
 
-  final Level level;
+  final String label;
+  final String name;
+  final String detail;
   final RankEntry? top;
   final VoidCallback onTap;
 
@@ -104,7 +208,7 @@ class _StageCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'ステージ ${level.id}',
+                  label,
                   style: const TextStyle(
                     fontSize: 16,
                     color: AppColors.orangeDark,
@@ -113,7 +217,7 @@ class _StageCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  level.name,
+                  name,
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,
@@ -121,11 +225,7 @@ class _StageCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  level.kana
-                      ? 'あ〜ん ${level.keys.length}もじ'
-                      : level.keys.length > 10
-                      ? 'A〜Z ぜんぶ'
-                      : level.keys.split('').join(' '),
+                  detail,
                   style: const TextStyle(fontSize: 16, color: AppColors.text),
                 ),
                 const SizedBox(height: 4),

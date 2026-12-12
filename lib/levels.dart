@@ -115,6 +115,8 @@ class LevelGroup {
   final List<Level> levels;
 }
 
+/// キーやひらがなのレベル。レベル3 (たんご) からは words.dart と
+/// word_game_controller.dart にある。
 const levelGroups = [
   LevelGroup(
     number: 1,
@@ -157,5 +159,4 @@ const levelGroups = [
       ),
     ],
   ),
-  LevelGroup(number: 3, name: 'たんご', levels: []),
 ];

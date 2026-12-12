@@ -9,9 +9,11 @@ import '../levels.dart';
 import '../ranking.dart';
 import '../theme.dart';
 import '../widgets/croc_hole.dart';
+import '../widgets/key_guide.dart';
+import '../widgets/panels.dart';
 
 /// 物理キーの位置 → 英字。日本語入力のオンオフに関係なく判定できる。
-final _letterKeys = <PhysicalKeyboardKey, String>{
+final letterKeys = <PhysicalKeyboardKey, String>{
   PhysicalKeyboardKey.keyA: 'A',
   PhysicalKeyboardKey.keyB: 'B',
   PhysicalKeyboardKey.keyC: 'C',
@@ -41,7 +43,7 @@ final _letterKeys = <PhysicalKeyboardKey, String>{
 };
 
 /// 画面はこの大きさで組み、ウィンドウに合わせて拡大縮小する。
-const _designSize = Size(1200, 760);
+const designSize = Size(1200, 760);
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.level, required this.ranking});
@@ -146,7 +148,7 @@ class _GameScreenState extends State<GameScreen>
       return KeyEventResult.ignored;
     }
 
-    final letter = _letterKeys[event.physicalKey];
+    final letter = letterKeys[event.physicalKey];
     if (letter == null) return KeyEventResult.ignored;
     _game.pressKey(letter);
     return KeyEventResult.handled;
@@ -165,7 +167,7 @@ class _GameScreenState extends State<GameScreen>
           child: Center(
             child: FittedBox(
               child: SizedBox.fromSize(
-                size: _designSize,
+                size: designSize,
                 child: Column(
                   children: [
                     _Header(game: _game),
@@ -188,8 +190,13 @@ class _GameScreenState extends State<GameScreen>
                               ),
                             if (_game.phase == GamePhase.finished)
                               Positioned.fill(
-                                child: _ResultPanel(
-                                  game: _game,
+                                child: ResultPanel(
+                                  score: _game.score,
+                                  maxScore: _game.maxScore,
+                                  stats:
+                                      'たたいた ${_game.hits}  ・  ミス ${_game.misses}'
+                                      '${widget.level.isWani ? ' (かまれた ${_game.bites})' : ''}\n'
+                                      'さいだい ${_game.maxCombo} コンボ',
                                   ranking: widget.ranking.top(widget.level.id),
                                   pendingRank: _pendingRank,
                                   registeredRank: _registeredRank,
@@ -611,7 +618,7 @@ class _HintBar extends StatelessWidget {
       child: game.level.kana
           ? Row(
               children: [
-                _KeyGuide(
+                KeyGuide(
                   next: game.phase == GamePhase.playing ? game.nextKeys : {},
                   typed: game.typed,
                   wrong: showWrong ? wrong : null,
@@ -621,124 +628,6 @@ class _HintBar extends StatelessWidget {
               ],
             )
           : message,
-    );
-  }
-}
-
-/// 補助キーボード (JIS配列の英字部分)。次に押すキーを光らせ、
-/// 間違えたキーは赤くする。キーは指ごとの色。
-class _KeyGuide extends StatelessWidget {
-  const _KeyGuide({required this.next, required this.typed, this.wrong});
-
-  final Set<String> next;
-  final String typed;
-  final String? wrong;
-
-  static const _key = 40.0;
-  static const _gap = 4.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var r = 0; r < keyRows.length; r++)
-          Padding(
-            padding: EdgeInsets.only(
-              left: rowOffsets[r] * (_key + _gap),
-              bottom: _gap,
-            ),
-            child: Row(
-              children: [
-                for (final k in keyRows[r].split('')) _cap(k),
-                if (r == 0 && typed.isNotEmpty) ...[
-                  const SizedBox(width: 12),
-                  Text(
-                    typed,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.orangeDark,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _cap(String k) {
-    final (bg, border) = fingerColors(fingerFor(k));
-    final lit = next.contains(k);
-    final bad = wrong == k;
-    return Container(
-      width: _key,
-      height: _key - 4,
-      margin: const EdgeInsets.only(right: _gap),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bad
-            ? const Color(0xFFFFD6D1)
-            : lit
-            ? const Color(0xFFFFE08A)
-            : bg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: bad
-              ? AppColors.miss
-              : lit
-              ? AppColors.orangeDark
-              : border,
-          width: lit || bad ? 3 : 1.5,
-        ),
-        boxShadow: lit
-            ? const [BoxShadow(color: Color(0xAAFFB020), blurRadius: 10)]
-            : null,
-      ),
-      child: Text(
-        k,
-        style: TextStyle(
-          fontSize: 18,
-          height: 1,
-          fontWeight: lit ? FontWeight.w800 : FontWeight.w600,
-          color: const Color(0xFF333333),
-        ),
-      ),
-    );
-  }
-}
-
-class _Panel extends StatelessWidget {
-  const _Panel({required this.children, this.width = 640});
-
-  final List<Widget> children;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.field.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(28),
-      ),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(16),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Container(
-          width: width,
-          padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: AppColors.holeRim, width: 3),
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: children),
-        ),
-      ),
     );
   }
 }
@@ -756,7 +645,7 @@ class _ReadyPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Panel(
+    return GamePanel(
       children: [
         Text(
           level.name,
@@ -800,213 +689,6 @@ class _ReadyPanel extends StatelessWidget {
           style: TextStyle(fontSize: 18, color: AppColors.text),
         ),
       ],
-    );
-  }
-}
-
-class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({
-    required this.game,
-    required this.ranking,
-    required this.pendingRank,
-    required this.registeredRank,
-    required this.nameController,
-    required this.onRegister,
-    required this.onRetry,
-    required this.onBack,
-  });
-
-  final GameController game;
-  final List<RankEntry> ranking;
-  final int? pendingRank;
-  final int? registeredRank;
-  final TextEditingController nameController;
-  final VoidCallback onRegister;
-  final VoidCallback onRetry;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Panel(
-      width: 1000,
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _score()),
-              const VerticalDivider(width: 48, color: AppColors.track),
-              Expanded(
-                child: pendingRank != null ? _nameEntry() : _rankingList(),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _score() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Text(
-          'おしまい!',
-          style: TextStyle(fontSize: 40, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: formatScore(game.score),
-                style: const TextStyle(
-                  fontSize: 64,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.header,
-                ),
-              ),
-              TextSpan(
-                text: ' / ${formatScore(game.maxScore)}',
-                style: const TextStyle(fontSize: 30, color: AppColors.text),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'たたいた ${game.hits}  ・  ミス ${game.misses}'
-          '${game.level.isWani ? ' (かまれた ${game.bites})' : ''}\n'
-          'さいだい ${game.maxCombo} コンボ',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, color: AppColors.text),
-        ),
-        const SizedBox(height: 24),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            OutlinedButton(
-              onPressed: onBack,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 18,
-                ),
-              ),
-              child: const Text('ステージを えらぶ', style: TextStyle(fontSize: 20)),
-            ),
-            const SizedBox(width: 16),
-            FilledButton(
-              onPressed: onRetry,
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.orange,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 18,
-                ),
-              ),
-              child: const Text('もういちど', style: TextStyle(fontSize: 20)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text(
-          pendingRank != null
-              ? 'なまえを いれると スペースキーで もういちど'
-              : 'スペースキーで もういちど  ・  Esc で もどる',
-          style: const TextStyle(fontSize: 16, color: AppColors.text),
-        ),
-      ],
-    );
-  }
-
-  Widget _nameEntry() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          'ランクイン! ${pendingRank! + 1}い',
-          style: const TextStyle(
-            fontSize: 34,
-            color: AppColors.orangeDark,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'なまえを いれてね',
-          style: TextStyle(fontSize: 22, color: AppColors.text),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: nameController,
-          autofocus: true,
-          maxLength: Ranking.maxNameLength,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 28),
-          decoration: const InputDecoration(
-            hintText: 'ななし',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (_) => onRegister(),
-        ),
-        const SizedBox(height: 8),
-        FilledButton(
-          onPressed: onRegister,
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.header,
-            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
-          ),
-          child: const Text('とうろく', style: TextStyle(fontSize: 22)),
-        ),
-      ],
-    );
-  }
-
-  Widget _rankingList() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'ランキング',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 12),
-        for (var i = 0; i < Ranking.size; i++)
-          _rankRow(i, i < ranking.length ? ranking[i] : null),
-      ],
-    );
-  }
-
-  Widget _rankRow(int index, RankEntry? entry) {
-    final mine = index == registeredRank;
-    final style = TextStyle(
-      fontSize: 24,
-      fontWeight: mine ? FontWeight.w800 : FontWeight.w400,
-      color: entry == null ? AppColors.dashed : const Color(0xFF333333),
-    );
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: mine ? const Color(0xFFFFE08A) : null,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          SizedBox(width: 56, child: Text('${index + 1}い', style: style)),
-          Expanded(
-            child: Text(
-              entry?.name ?? '---',
-              style: style,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Text(entry == null ? '' : formatScore(entry.score), style: style),
-        ],
-      ),
     );
   }
 }
