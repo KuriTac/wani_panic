@@ -9,6 +9,7 @@ import 'package:wani_panic/levels.dart';
 import 'package:wani_panic/main.dart';
 import 'package:wani_panic/ranking.dart';
 import 'package:wani_panic/theme.dart';
+import 'package:wani_panic/words.dart';
 
 Level levelById(String id) =>
     levelGroups.expand((g) => g.levels).firstWhere((l) => l.id == id);
@@ -329,7 +330,14 @@ void main() {
     }
 
     await tester.binding.setSurfaceSize(const Size(1200, 760));
-    await tester.pumpWidget(WaniPanicApp(ranking: ranking));
+    await tester.pumpWidget(
+      WaniPanicApp(
+        ranking: ranking,
+        customWords: CustomWords.load(
+          File('${Directory.systemTemp.createTempSync().path}/words.json'),
+        ),
+      ),
+    );
     await tester.tap(find.text('ホームぎょう'));
     await tester.pumpAndSettle();
     expect(find.text('スタート'), findsOneWidget);
