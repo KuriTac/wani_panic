@@ -585,12 +585,15 @@ class FrontCrocPainter extends CustomPainter {
         outline,
       );
       for (final fx in [0.25, 0.5, 0.75]) {
-        canvas.drawPath(
-          Path()
-            ..moveTo(w * fx - w * 0.03, jawTop)
-            ..lineTo(w * fx + w * 0.03, jawTop)
-            ..lineTo(w * fx, jawTop + h * 0.035)
-            ..close(),
+        canvas.drawRRect(
+          RRect.fromLTRBAndCorners(
+            w * fx - w * 0.035,
+            jawTop,
+            w * fx + w * 0.035,
+            jawTop + h * 0.035,
+            bottomLeft: Radius.circular(w * 0.035),
+            bottomRight: Radius.circular(w * 0.035),
+          ),
           Paint()..color = Colors.white,
         );
       }
@@ -615,14 +618,21 @@ class FrontCrocPainter extends CustomPainter {
     const count = 5;
     final left = w * 0.2;
     final step = (w * 0.6) / (count - 1);
-    final len = min(size * 0.42, w * 0.13);
+    final len = max(min(size * 0.3, w * 0.09), w * 0.06);
     for (var i = 0; i < count; i++) {
       final x = left + step * i;
       final dir = up ? -1 : 1;
+      // 先を丸くした、やさしい歯
+      final half = w * 0.045;
       final tooth = Path()
-        ..moveTo(x - w * 0.05, y)
-        ..lineTo(x + w * 0.05, y)
-        ..lineTo(x, y + dir * len)
+        ..moveTo(x - half, y)
+        ..lineTo(x - half, y + dir * (len - half))
+        ..arcToPoint(
+          Offset(x + half, y + dir * (len - half)),
+          radius: Radius.circular(half),
+          clockwise: !up,
+        )
+        ..lineTo(x + half, y)
         ..close();
       canvas
         ..drawPath(tooth, paint)
@@ -661,7 +671,7 @@ class FrontCrocPainter extends CustomPainter {
         continue;
       }
       final eye = Rect.fromCircle(center: c, radius: r * 0.72);
-      canvas.drawOval(eye, Paint()..color = const Color(0xFFFFF6C8));
+      canvas.drawOval(eye, Paint()..color = Colors.white);
       canvas.drawOval(
         Rect.fromCenter(
           center: c + Offset(look.dx * w, look.dy * w),
