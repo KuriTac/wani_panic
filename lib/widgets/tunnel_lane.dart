@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../game_controller.dart';
+import '../levels.dart' show fingerFor;
 import '../theme.dart';
 import 'croc_painter.dart' show CrocMood;
 
@@ -25,7 +26,12 @@ class TunnelField extends StatelessWidget {
     required this.holeIds,
     required this.size,
     required this.top,
+    this.keyPlates = false,
   });
+
+  /// トンネルの上に、キーの札を出すか (穴 = キーのレベル)。
+  /// 穴の名前 ([holeIds]) がそのままキーになる。
+  final bool keyPlates;
 
   final GameController game;
   final List<String> holeIds;
@@ -40,7 +46,7 @@ class TunnelField extends StatelessWidget {
     final laneW = (size.width - margin * 2) / n;
     final wallBottom = top + h * 0.48;
     final tunnelW = laneW * 0.72;
-    final tunnelTop = top + h * 0.08;
+    final tunnelTop = top + h * (keyPlates ? 0.2 : 0.08);
     final tunnelH = wallBottom - tunnelTop;
     // ワニの大きさ (迫りきったときの1倍)。床に収まるよう高さでも決める
     final crocW = min(laneW * 0.85, h * 0.55);
@@ -96,6 +102,21 @@ class TunnelField extends StatelessWidget {
               child: const CustomPaint(painter: _PostPainter()),
             ),
         ],
+        // キーの札 (トンネルの上)
+        if (keyPlates)
+          for (var i = 0; i < n; i++)
+            Positioned(
+              left: margin + laneW * i + laneW * 0.22,
+              width: laneW * 0.56,
+              top: top + h * 0.025,
+              height: h * 0.15,
+              child: _KeyPlate(
+                letter: holeIds[i],
+                target: game.holes[holeIds[i]]!.state == CrocState.up,
+                wrong: game.wrongKey == holeIds[i],
+                height: h * 0.15,
+              ),
+            ),
         // 囲みに出ているワニのトンネルの上の ▼
         for (var i = 0; i < n; i++)
           if (focus == game.holes[holeIds[i]])
@@ -408,7 +429,7 @@ class _TunnelPainter extends CustomPainter {
     final hot = ((danger - 0.5) / 0.5).clamp(0.0, 1.0);
     final rim = focused
         ? Color.lerp(AppColors.orange, AppColors.miss, hot)!
-        : _wallDark;
+        : Color.lerp(_wallDark, AppColors.miss, hot)!;
     canvas.drawPath(
       arch,
       Paint()
@@ -699,4 +720,46 @@ class FrontCrocPainter extends CustomPainter {
       oldDelegate.angry != angry ||
       oldDelegate.danger != danger ||
       oldDelegate.variant != variant;
+}
+
+/// トンネルの上のキーの札。指ごとの色で、ワニがいるときは黄色く光る。
+class _KeyPlate extends StatelessWidget {
+  const _KeyPlate({
+    required this.letter,
+    required this.target,
+    required this.wrong,
+    required this.height,
+  });
+
+  final String letter;
+  final bool target;
+  final bool wrong;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, border) = fingerColors(fingerFor(letter));
+    final (Color fill, Color edge, double width) = wrong
+        ? (const Color(0xFFFFD6D1), AppColors.miss, 4.0)
+        : target
+        ? (const Color(0xFFFFE08A), AppColors.orangeDark, 4.0)
+        : (bg, border, 2.0);
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(height * 0.18),
+        border: Border.all(color: edge, width: width),
+      ),
+      child: Text(
+        letter,
+        style: TextStyle(
+          fontSize: height * 0.6,
+          height: 1,
+          fontWeight: FontWeight.w800,
+          color: AppColors.text,
+        ),
+      ),
+    );
+  }
 }

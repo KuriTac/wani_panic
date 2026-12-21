@@ -415,6 +415,27 @@ class _Field extends StatelessWidget {
     if (game.level.layout == HoleLayout.free) return _WaniField(game: game);
     final rows = game.level.rows;
     final multiRow = rows.length > 1;
+    // ワニワニらしい1段のレベルは、壁のトンネルからワニが迫ってくる形にする
+    if (game.level.isWani && !multiRow) {
+      return Transform.translate(
+        offset: _biteShake(game),
+        child: Container(
+          decoration: BoxDecoration(
+            color: _fieldColor(game),
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) => TunnelField(
+              game: game,
+              holeIds: keyRows[rows.single].split(''),
+              size: c.biggest,
+              top: c.maxHeight * 0.06,
+              keyPlates: true,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Transform.translate(
       offset: _biteShake(game),
