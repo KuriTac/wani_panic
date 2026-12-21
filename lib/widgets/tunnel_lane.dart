@@ -454,7 +454,7 @@ class FrontCrocPainter extends CustomPainter {
     this.angry = false,
     this.danger = 0,
     this.variant = 0,
-    this.toothStyle = ToothStyle.roundTriangle,
+    this.toothCount = 6,
   });
 
   final CrocMood mood;
@@ -465,8 +465,8 @@ class FrontCrocPainter extends CustomPainter {
   final double danger;
   final int variant;
 
-  /// 歯の形。
-  final ToothStyle toothStyle;
+  /// 上と下、それぞれの歯の数。
+  final int toothCount;
 
   static const _body = Color(0xFF5FAE3E);
   static const _bodyLight = Color(0xFF8ACF5E);
@@ -605,61 +605,21 @@ class FrontCrocPainter extends CustomPainter {
   }
 
   /// 歯の形 (中まで白く塗る)。[y] が根元、[dir] の向きに [len] 伸びる。
+  /// ふくらんだ両わきから、先を丸くした三角 (とがった三角としずく形の間)。
   Path _toothPath(double x, double y, double dir, double half, double len) {
     final tipY = y + dir * len;
-    switch (toothStyle) {
-      case ToothStyle.roundTriangle:
-        // 先を少し丸くした三角
-        final r = half * 0.45;
-        return Path()
-          ..moveTo(x - half, y)
-          ..lineTo(x - r * 0.9, tipY - dir * r * 1.2)
-          ..quadraticBezierTo(
-            x,
-            tipY + dir * r * 0.4,
-            x + r * 0.9,
-            tipY - dir * r * 1.2,
-          )
-          ..lineTo(x + half, y)
-          ..close();
-      case ToothStyle.softTriangle:
-        // 先をたっぷり丸くした三角 (おにぎり形)
-        final r = half * 0.7;
-        return Path()
-          ..moveTo(x - half, y)
-          ..lineTo(x - r, tipY - dir * r)
-          ..arcToPoint(
-            Offset(x + r, tipY - dir * r),
-            radius: Radius.circular(r * 1.05),
-            clockwise: dir < 0,
-          )
-          ..lineTo(x + half, y)
-          ..close();
-      case ToothStyle.bullet:
-        // 先が半円の、しずく形
-        final r = half * 0.8;
-        return Path()
-          ..moveTo(x - half, y)
-          ..quadraticBezierTo(x - half, tipY - dir * r, x - r, tipY - dir * r)
-          ..arcToPoint(
-            Offset(x + r, tipY - dir * r),
-            radius: Radius.circular(r),
-            clockwise: dir < 0,
-          )
-          ..quadraticBezierTo(x + half, tipY - dir * r, x + half, y)
-          ..close();
-      case ToothStyle.dome:
-        // 短い半円のまるい歯
-        final r = half * 1.05;
-        return Path()
-          ..moveTo(x - r, y)
-          ..arcToPoint(
-            Offset(x + r, y),
-            radius: Radius.elliptical(r, min(len * 0.8, r * 1.1)),
-            clockwise: dir < 0,
-          )
-          ..close();
-    }
+    return Path()
+      ..moveTo(x - half, y)
+      ..cubicTo(x - half, y + dir * len * 0.6, x - half * 0.4, tipY, x, tipY)
+      ..cubicTo(
+        x + half * 0.4,
+        tipY,
+        x + half,
+        y + dir * len * 0.6,
+        x + half,
+        y,
+      )
+      ..close();
   }
 
   void _teeth(
@@ -674,14 +634,14 @@ class FrontCrocPainter extends CustomPainter {
       ..color = const Color(0xFFBDB6A6)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    const count = 5;
-    final left = w * 0.2;
-    final step = (w * 0.6) / (count - 1);
-    final len = max(min(size * 0.35, w * 0.1), w * 0.07);
+    // 口のはばいっぱいに、すきまなく並べる
+    final count = toothCount;
+    final half = w * 0.76 / count / 2;
+    final len = max(min(size * 0.38, half * 2.0), half * 1.4);
     for (var i = 0; i < count; i++) {
-      final x = left + step * i;
+      final x = w * 0.12 + half * (2 * i + 1);
       final dir = up ? -1 : 1;
-      final tooth = _toothPath(x, y, dir.toDouble(), w * 0.05, len);
+      final tooth = _toothPath(x, y, dir.toDouble(), half, len);
       canvas
         ..drawPath(tooth, paint)
         ..drawPath(tooth, edge);
@@ -765,7 +725,8 @@ class FrontCrocPainter extends CustomPainter {
       oldDelegate.open != open ||
       oldDelegate.angry != angry ||
       oldDelegate.danger != danger ||
-      oldDelegate.variant != variant;
+      oldDelegate.variant != variant ||
+      oldDelegate.toothCount != toothCount;
 }
 
 /// トンネルの上のキーの札。指ごとの色で、ワニがいるときは黄色く光る。
@@ -808,19 +769,4 @@ class _KeyPlate extends StatelessWidget {
       ),
     );
   }
-}
-
-/// ワニの歯の形の案。
-enum ToothStyle {
-  /// 先を少し丸くした三角 (今の形)。
-  roundTriangle,
-
-  /// 先をたっぷり丸くした三角。
-  softTriangle,
-
-  /// 先が半円の、しずく形。
-  bullet,
-
-  /// 短い半円。
-  dome,
 }
