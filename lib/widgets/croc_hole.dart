@@ -25,7 +25,15 @@ class CrocHole extends StatelessWidget {
     this.showKeyLabel = true,
     this.furigana,
     this.typedCount = 0,
+    this.noSign = false,
+    this.focused = false,
   });
+
+  /// ワニに札を持たせない (ひらがなは畑の上の大きな囲みに出す)。
+  final bool noSign;
+
+  /// 上の囲みに出ているのがこの穴のワニか (穴の下に ▲ を出す)。
+  final bool focused;
 
   /// 穴の下にキーの札を出すか (穴 = キーのレベル)。[wani] のときだけ使う。
   final bool showKeyLabel;
@@ -176,6 +184,21 @@ class CrocHole extends StatelessWidget {
             ),
           ),
           if (hole.state != CrocState.hidden) ..._waniCroc(),
+          if (focused)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: unit * 1.4,
+              child: Text(
+                '▲',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: unit * 0.26,
+                  height: 1,
+                  color: AppColors.orangeDark,
+                ),
+              ),
+            ),
           if (showKeyLabel)
             Positioned(
               left: unit * 0.24,
@@ -268,6 +291,7 @@ class CrocHole extends StatelessWidget {
                     angry: hole.angry,
                     danger: danger,
                     bigSign: true,
+                    noSign: noSign,
                     furigana: furigana,
                     typedCount: typedCount,
                   ),
@@ -417,9 +441,13 @@ class _Croc extends StatelessWidget {
     this.angry = false,
     this.danger = 0,
     this.bigSign = false,
+    this.noSign = false,
     this.furigana,
     this.typedCount = 0,
   });
+
+  /// 札を持たない (札は穴の上の囲みに出す)。
+  final bool noSign;
 
   final String? furigana;
   final int typedCount;
@@ -451,8 +479,10 @@ class _Croc extends StatelessWidget {
             ),
           ),
         ),
+        if (noSign)
+          const SizedBox.shrink()
         // ひらがなの札 (上にふりがな、打ったところはオレンジ)
-        if (furigana != null)
+        else if (furigana != null)
           Positioned(
             left: unit * 0.1,
             right: unit * 0.1,

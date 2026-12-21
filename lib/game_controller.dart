@@ -289,6 +289,7 @@ class GameController extends ChangeNotifier {
     biteFlashMs = 0;
     typed = '';
     _afterSingleN = false;
+    _focus = null;
     wrongKey = null;
     wrongRemainingMs = 0;
     _nextEvent = 0;
@@ -372,10 +373,28 @@ class GameController extends ChangeNotifier {
     return true;
   }
 
+  Hole? _focus;
+
+  /// [Level.oneWord] のレベルで、上の大きな囲みに出しているワニ。
+  /// 今のワニが叩かれるか噛みつくまでは変わらず、変わるときは
+  /// 一番あぶない (噛みつきそうな) ワニになる。ほかのレベルでは null。
+  Hole? get focus {
+    if (!level.oneWord) return null;
+    if (_focus?.state != CrocState.up) {
+      final up = [
+        for (final h in holes.values)
+          if (h.state == CrocState.up) h,
+      ]..sort((a, b) => a.remainingMs.compareTo(b.remainingMs));
+      _focus = up.firstOrNull;
+    }
+    return _focus?.state == CrocState.up ? _focus : null;
+  }
+
   /// 顔を出しているワニのうち、打ち方が [prefix] で始まるもの (ワニ → 打ち方)。
+  /// [Level.oneWord] のレベルでは、上の囲みに出ているワニだけ。
   Map<Hole, List<String>> _matches(String prefix) => {
     for (final hole in holes.values)
-      if (hole.state == CrocState.up)
+      if (hole.state == CrocState.up && (!level.oneWord || hole == focus))
         if (spellingsFor(
               hole.letter,
             ).where((s) => s.startsWith(prefix)).toList()
@@ -465,6 +484,10 @@ class GameController extends ChangeNotifier {
         if (h.state == CrocState.up) h,
     ];
     if (up.isEmpty) return {};
+    final focus = this.focus;
+    if (focus != null && typed.isEmpty) {
+      return {spellingsFor(focus.letter).first[0]};
+    }
     if (typed.isNotEmpty) {
       return {
         for (final h in up)
