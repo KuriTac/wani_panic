@@ -62,6 +62,7 @@ class Level {
     this.panicAtMs,
     this.wani = false,
     this.kana = false,
+    this.oneWord = false,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -84,6 +85,10 @@ class Level {
   /// ワニがひらがなを持って出るレベルか。[keys] はひらがなの並びになり、
   /// ローマ字で打って叩く (打ち方は kana.dart の表)。
   final bool kana;
+
+  /// ワニに札を持たせず、畑の上の大きな囲みにひらがなを1つだけ出すか。
+  /// 叩けるのは囲みに出ているワニだけ ([HoleLayout.free] のときだけ使う)。
+  final bool oneWord;
 
   /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
   /// [HoleLayout.free] のレベルはいつもこの動き。
@@ -150,8 +155,10 @@ const levelGroups = [
         name: 'ごじゅうおん',
         keys: seionKana,
         kana: true,
+        oneWord: true,
         layout: HoleLayout.free,
-        holeCount: 12,
+        // おもちゃのワニたたきと同じように、穴は5つを横一列に並べる
+        holeCount: 5,
         durationMs: 60000,
         panicAtMs: 48000,
         speed: 0.75,

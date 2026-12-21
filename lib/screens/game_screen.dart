@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/croc_hole.dart';
 import '../widgets/key_guide.dart';
 import '../widgets/panels.dart';
+import '../widgets/tunnel_lane.dart';
 
 /// 物理キーの位置 → 英字。日本語入力のオンオフに関係なく判定できる。
 final letterKeys = <PhysicalKeyboardKey, String>{
@@ -414,6 +415,27 @@ class _Field extends StatelessWidget {
     if (game.level.layout == HoleLayout.free) return _WaniField(game: game);
     final rows = game.level.rows;
     final multiRow = rows.length > 1;
+    // ワニワニらしい1段のレベルは、壁のトンネルからワニが迫ってくる形にする
+    if (game.level.isWani && !multiRow) {
+      return Transform.translate(
+        offset: _biteShake(game),
+        child: Container(
+          decoration: BoxDecoration(
+            color: _fieldColor(game),
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: LayoutBuilder(
+            builder: (context, c) => TunnelField(
+              game: game,
+              holeIds: keyRows[rows.single].split(''),
+              size: c.biggest,
+              top: c.maxHeight * 0.06,
+              keyPlates: true,
+            ),
+          ),
+        ),
+      );
+    }
 
     return Transform.translate(
       offset: _biteShake(game),
@@ -475,18 +497,23 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// 穴とキーが関係ないレベルの畑。穴を奥と手前の2列に、互い違いに並べる。
+/// 穴とキーが関係ないレベルの畑。穴が [_singleRowMax] 個までなら横一列に、
+/// それより多いときは奥と手前の2列に、互い違いに並べる。
 /// 噛まれると畑が揺れて赤く光り、パニックタイムは畑が赤っぽくなる。
 class _WaniField extends StatelessWidget {
   const _WaniField({required this.game});
+
+  /// 横一列に並べる穴の数の上限。
+  static const _singleRowMax = 6;
 
   final GameController game;
 
   @override
   Widget build(BuildContext context) {
     final ids = freeHoleIds(game.level);
-    final back = ids.sublist(0, (ids.length / 2).ceil());
-    final front = ids.sublist(back.length);
+    final oneRow = ids.length <= _singleRowMax;
+    final back = oneRow ? <String>[] : ids.sublist(0, (ids.length / 2).ceil());
+    final front = oneRow ? ids : ids.sublist(back.length);
     return Transform.translate(
       offset: _biteShake(game),
       child: Container(
@@ -496,8 +523,13 @@ class _WaniField extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, c) {
-            final columns = max(back.length, front.length) + 0.5;
-            final unit = min(c.maxWidth / (columns * 1.3), 140.0);
+            final columns = max(back.length, front.length) + (oneRow ? 0 : 0.5);
+            final oneWord = game.level.oneWord;
+            // 上に大きな囲みを出すときは、その分ワニを小さくする
+            final unit = min(
+              c.maxWidth / (columns * 1.3),
+              oneWord ? min(c.maxHeight * 0.28, 150.0) : 140.0,
+            );
             final step = unit * 1.3;
 
             Widget row(
@@ -529,12 +561,57 @@ class _WaniField extends StatelessWidget {
                             ? game.spellingShownFor(game.holes[holes[i]]!)
                             : null,
                         typedCount: game.typedCountFor(game.holes[holes[i]]!),
+                        noSign: oneWord,
+                        focused: oneWord && game.focus == game.holes[holes[i]],
                       ),
                     ),
                 ],
               );
             }
 
+            if (oneRow) {
+              final focus = game.focus;
+              final cardH = c.maxHeight * 0.3;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (oneWord)
+                    Positioned(
+                      top: c.maxHeight * 0.04,
+                      height: cardH,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: _WordCard(
+                          height: cardH,
+                          letter: focus?.letter,
+                          furigana: focus == null
+                              ? null
+                              : game.spellingShownFor(focus),
+                          typedCount: focus == null
+                              ? 0
+                              : game.typedCountFor(focus),
+                          danger: focus?.approach ?? 0,
+                        ),
+                      ),
+                    ),
+                  if (oneWord)
+                    // 壁のトンネルから、ワニがこちらへ迫ってくる
+                    Positioned.fill(
+                      child: TunnelField(
+                        game: game,
+                        holeIds: front,
+                        size: c.biggest,
+                        top: c.maxHeight * 0.4,
+                      ),
+                    )
+                  else
+                    Positioned.fill(
+                      child: row(front, c.maxHeight * 0.5 + unit * 0.3, 1.0, 0),
+                    ),
+                ],
+              );
+            }
             return Stack(
               clipBehavior: Clip.none,
               children: [
@@ -549,6 +626,87 @@ class _WaniField extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// 畑の上の大きな囲み。いま叩くワニのひらがなを1つだけ、大きく出す。
+/// 上にふりがな (打ったところはオレンジ)。ワニが迫ってくるほど、ふちが赤くなる。
+class _WordCard extends StatelessWidget {
+  const _WordCard({
+    required this.height,
+    required this.letter,
+    required this.furigana,
+    required this.typedCount,
+    required this.danger,
+  });
+
+  final double height;
+
+  /// 出すひらがな。null ならワニがいないので空の囲み。
+  final String? letter;
+  final String? furigana;
+  final int typedCount;
+
+  /// 0 で出たばかり、1 で噛みつく。
+  final double danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = this.letter;
+    final furigana = this.furigana;
+    final hot = ((danger - 0.5) / 0.5).clamp(0.0, 1.0);
+    return Container(
+      width: height * 1.9,
+      height: height,
+      decoration: BoxDecoration(
+        color: letter == null
+            ? Colors.white.withValues(alpha: 0.35)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(height * 0.14),
+        border: Border.all(
+          color: letter == null
+              ? AppColors.dashed
+              : Color.lerp(AppColors.holeRim, AppColors.miss, hot)!,
+          width: letter == null ? 2 : 4 + hot * 3,
+        ),
+      ),
+      child: letter == null
+          ? null
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (furigana != null)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: furigana.substring(0, typedCount),
+                          style: const TextStyle(color: AppColors.orangeDark),
+                        ),
+                        TextSpan(text: furigana.substring(typedCount)),
+                      ],
+                    ),
+                    style: TextStyle(
+                      fontSize: height * 0.2,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: height * 0.02,
+                      color: AppColors.text,
+                    ),
+                  ),
+                SizedBox(height: height * 0.04),
+                Text(
+                  letter,
+                  style: TextStyle(
+                    fontSize: height * 0.52,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF333333),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }

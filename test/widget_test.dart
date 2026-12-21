@@ -61,6 +61,14 @@ void main() {
       expect(game.holes.keys.join(), 'ASDFGHJKL');
     });
 
+    test('2-1 は穴が5つで、5つとも使う', () {
+      final level = levelById('2-1');
+      final game = GameController(level);
+      expect(game.holes.keys, ['0', '1', '2', '3', '4']);
+      final events = buildSchedule(level);
+      expect(events.map((e) => e.hole).toSet(), game.holes.keys.toSet());
+    });
+
     test('パニックタイムは出かたが速くなる', () {
       final level = levelById('1-1');
       final events = buildSchedule(level);
@@ -185,8 +193,22 @@ void main() {
     late GameController game;
 
     /// [kanas] のワニだけを、穴 0, 1, ... に出した状態にする。
-    void show(List<String> kanas) {
-      game = GameController(levelById('2-1'))..start();
+    /// [oneWord] が false なら、上の囲みに関係なく、どのワニでも叩ける。
+    void show(List<String> kanas, {bool oneWord = true}) {
+      final l = levelById('2-1');
+      game = GameController(
+        oneWord
+            ? l
+            : Level(
+                id: l.id,
+                name: l.name,
+                keys: l.keys,
+                hint: l.hint,
+                kana: true,
+                layout: HoleLayout.free,
+                holeCount: l.holeCount,
+              ),
+      )..start();
       for (var i = 0; i < kanas.length; i++) {
         game.holes['$i']!
           ..state = CrocState.up
@@ -247,18 +269,30 @@ void main() {
     });
 
     test('な がいるときの N は待って、次のキーで ん か な かを決める', () {
-      show(['ん', 'な']);
+      show(['ん', 'な'], oneWord: false);
       expect(type('N'), isFalse);
       expect(type('A'), isTrue);
       expect(game.holes['1']!.state, CrocState.hit);
       expect(game.holes['0']!.state, CrocState.up);
 
-      show(['ん', 'な', 'か']);
+      show(['ん', 'な', 'か'], oneWord: false);
       type('NK');
       expect(game.holes['0']!.state, CrocState.hit);
       expect(type('A'), isTrue);
       expect(game.holes['2']!.state, CrocState.hit);
       expect(game.misses, 0);
+    });
+
+    test('2-1 は上の囲みに出ているワニだけを叩ける', () {
+      show(['か', 'し']);
+      game.holes['1']!.remainingMs = 1000; // し のほうが先に噛みつく
+      expect(game.focus, game.holes['1']);
+      expect(type('KA'), isFalse);
+      expect(game.holes['0']!.state, CrocState.up);
+      expect(type('SI'), isTrue);
+      // 叩いたら、次のワニが囲みに出る
+      expect(game.focus, game.holes['0']);
+      expect(type('KA'), isTrue);
     });
 
     test('合わないキーはミスで、打ちかけは消える', () {
