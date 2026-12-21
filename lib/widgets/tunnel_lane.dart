@@ -446,7 +446,7 @@ class _TunnelPainter extends CustomPainter {
 
 /// 正面を向いたワニ。頭のてっぺんに目が2つ、こちらへ伸びた長い口先、
 /// 開いた口から歯と赤い口の中が見える。
-/// 5匹とも同じ緑で、[variant] (トンネルの番号) で表情を少しずつ変える。
+/// みんな同じ緑で、こちらをまっすぐ見る。[variant] (トンネルの番号) で、まぶたを少しずつ変える。
 class FrontCrocPainter extends CustomPainter {
   const FrontCrocPainter({
     required this.mood,
@@ -454,6 +454,7 @@ class FrontCrocPainter extends CustomPainter {
     this.angry = false,
     this.danger = 0,
     this.variant = 0,
+    this.toothStyle = ToothStyle.roundTriangle,
   });
 
   final CrocMood mood;
@@ -463,6 +464,9 @@ class FrontCrocPainter extends CustomPainter {
   final bool angry;
   final double danger;
   final int variant;
+
+  /// 歯の形。
+  final ToothStyle toothStyle;
 
   static const _body = Color(0xFF5FAE3E);
   static const _bodyLight = Color(0xFF8ACF5E);
@@ -578,29 +582,84 @@ class FrontCrocPainter extends CustomPainter {
     if (gap > 0.5) {
       _teeth(canvas, w, jawTop, up: false, size: gap);
     } else {
-      // 口を閉じたときは、すきまから歯が少し見える
+      // 口を閉じたときは、左右の牙が2本だけ下あごにかかって見える
       canvas.drawLine(
         Offset(w * 0.14, jawTop),
         Offset(w * 0.86, jawTop),
         outline,
       );
-      for (final fx in [0.25, 0.5, 0.75]) {
-        canvas.drawRRect(
-          RRect.fromLTRBAndCorners(
-            w * fx - w * 0.035,
-            jawTop,
-            w * fx + w * 0.035,
-            jawTop + h * 0.035,
-            bottomLeft: Radius.circular(w * 0.035),
-            bottomRight: Radius.circular(w * 0.035),
-          ),
-          Paint()..color = Colors.white,
-        );
+      final edge = Paint()
+        ..color = const Color(0xFFBDB6A6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      for (final fx in [0.22, 0.78]) {
+        final fang = _toothPath(w * fx, jawTop, 1, w * 0.05, h * 0.07);
+        canvas
+          ..drawPath(fang, Paint()..color = Colors.white)
+          ..drawPath(fang, edge);
       }
     }
 
     // 頭のてっぺんの目
     _eyes(canvas, w, h, outline);
+  }
+
+  /// 歯の形 (中まで白く塗る)。[y] が根元、[dir] の向きに [len] 伸びる。
+  Path _toothPath(double x, double y, double dir, double half, double len) {
+    final tipY = y + dir * len;
+    switch (toothStyle) {
+      case ToothStyle.roundTriangle:
+        // 先を少し丸くした三角
+        final r = half * 0.45;
+        return Path()
+          ..moveTo(x - half, y)
+          ..lineTo(x - r * 0.9, tipY - dir * r * 1.2)
+          ..quadraticBezierTo(
+            x,
+            tipY + dir * r * 0.4,
+            x + r * 0.9,
+            tipY - dir * r * 1.2,
+          )
+          ..lineTo(x + half, y)
+          ..close();
+      case ToothStyle.softTriangle:
+        // 先をたっぷり丸くした三角 (おにぎり形)
+        final r = half * 0.7;
+        return Path()
+          ..moveTo(x - half, y)
+          ..lineTo(x - r, tipY - dir * r)
+          ..arcToPoint(
+            Offset(x + r, tipY - dir * r),
+            radius: Radius.circular(r * 1.05),
+            clockwise: dir < 0,
+          )
+          ..lineTo(x + half, y)
+          ..close();
+      case ToothStyle.bullet:
+        // 先が半円の、しずく形
+        final r = half * 0.8;
+        return Path()
+          ..moveTo(x - half, y)
+          ..quadraticBezierTo(x - half, tipY - dir * r, x - r, tipY - dir * r)
+          ..arcToPoint(
+            Offset(x + r, tipY - dir * r),
+            radius: Radius.circular(r),
+            clockwise: dir < 0,
+          )
+          ..quadraticBezierTo(x + half, tipY - dir * r, x + half, y)
+          ..close();
+      case ToothStyle.dome:
+        // 短い半円のまるい歯
+        final r = half * 1.05;
+        return Path()
+          ..moveTo(x - r, y)
+          ..arcToPoint(
+            Offset(x + r, y),
+            radius: Radius.elliptical(r, min(len * 0.8, r * 1.1)),
+            clockwise: dir < 0,
+          )
+          ..close();
+    }
   }
 
   void _teeth(
@@ -622,21 +681,7 @@ class FrontCrocPainter extends CustomPainter {
     for (var i = 0; i < count; i++) {
       final x = left + step * i;
       final dir = up ? -1 : 1;
-      // 先を丸くした三角の歯 (中まで白く塗る)
-      final half = w * 0.05;
-      final tipY = y + dir * len;
-      final r = half * 0.45; // 先の丸み
-      final tooth = Path()
-        ..moveTo(x - half, y)
-        ..lineTo(x - r * 0.9, tipY - dir * r * 1.2)
-        ..quadraticBezierTo(
-          x,
-          tipY + dir * r * 0.4,
-          x + r * 0.9,
-          tipY - dir * r * 1.2,
-        )
-        ..lineTo(x + half, y)
-        ..close();
+      final tooth = _toothPath(x, y, dir.toDouble(), w * 0.05, len);
       canvas
         ..drawPath(tooth, paint)
         ..drawPath(tooth, edge);
@@ -644,15 +689,7 @@ class FrontCrocPainter extends CustomPainter {
   }
 
   void _eyes(Canvas canvas, double w, double h, Paint outline) {
-    // 表情のちがい: 黒目の向きと、まぶたの傾き
-    const looks = [
-      Offset(0, 0.02),
-      Offset(-0.02, 0.015),
-      Offset(0.02, 0.015),
-      Offset(0, 0.03),
-      Offset(0.015, 0),
-    ];
-    final look = looks[variant % looks.length];
+    // 黒目はみんな正面 (こちら) を見る。表情のちがいは、まぶたで出す
     final lid = [0.0, 0.25, 0.4, 0.15, 0.3][variant % 5];
 
     for (final x in [0.33, 0.67]) {
@@ -676,11 +713,7 @@ class FrontCrocPainter extends CustomPainter {
       final eye = Rect.fromCircle(center: c, radius: r * 0.72);
       canvas.drawOval(eye, Paint()..color = Colors.white);
       canvas.drawOval(
-        Rect.fromCenter(
-          center: c + Offset(look.dx * w, look.dy * w),
-          width: r * 0.42,
-          height: r * 0.78,
-        ),
+        Rect.fromCenter(center: c, width: r * 0.42, height: r * 0.78),
         Paint()..color = const Color(0xFF1C1C1C),
       );
       // まぶた (噛みつきそうなときや怒ったときは、きつい目)
@@ -775,4 +808,19 @@ class _KeyPlate extends StatelessWidget {
       ),
     );
   }
+}
+
+/// ワニの歯の形の案。
+enum ToothStyle {
+  /// 先を少し丸くした三角 (今の形)。
+  roundTriangle,
+
+  /// 先をたっぷり丸くした三角。
+  softTriangle,
+
+  /// 先が半円の、しずく形。
+  bullet,
+
+  /// 短い半円。
+  dome,
 }
