@@ -618,19 +618,22 @@ class FrontCrocPainter extends CustomPainter {
     const count = 5;
     final left = w * 0.2;
     final step = (w * 0.6) / (count - 1);
-    final len = max(min(size * 0.3, w * 0.09), w * 0.06);
+    final len = max(min(size * 0.35, w * 0.1), w * 0.07);
     for (var i = 0; i < count; i++) {
       final x = left + step * i;
       final dir = up ? -1 : 1;
-      // 先を丸くした、やさしい歯
-      final half = w * 0.045;
+      // 先を丸くした三角の歯 (中まで白く塗る)
+      final half = w * 0.05;
+      final tipY = y + dir * len;
+      final r = half * 0.45; // 先の丸み
       final tooth = Path()
         ..moveTo(x - half, y)
-        ..lineTo(x - half, y + dir * (len - half))
-        ..arcToPoint(
-          Offset(x + half, y + dir * (len - half)),
-          radius: Radius.circular(half),
-          clockwise: !up,
+        ..lineTo(x - r * 0.9, tipY - dir * r * 1.2)
+        ..quadraticBezierTo(
+          x,
+          tipY + dir * r * 0.4,
+          x + r * 0.9,
+          tipY - dir * r * 1.2,
         )
         ..lineTo(x + half, y)
         ..close();
