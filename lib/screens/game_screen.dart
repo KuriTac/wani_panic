@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/croc_hole.dart';
 import '../widgets/key_guide.dart';
 import '../widgets/panels.dart';
+import '../widgets/tunnel_lane.dart';
 
 /// 物理キーの位置 → 英字。日本語入力のオンオフに関係なく判定できる。
 final letterKeys = <PhysicalKeyboardKey, String>{
@@ -549,7 +550,7 @@ class _WaniField extends StatelessWidget {
 
             if (oneRow) {
               final focus = game.focus;
-              final cardH = c.maxHeight * 0.4;
+              final cardH = c.maxHeight * 0.3;
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -573,17 +574,20 @@ class _WaniField extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Positioned.fill(
-                    // 囲みがあるときは下に寄せる (穴の下に ▲ の分をあける)
-                    child: row(
-                      front,
-                      oneWord
-                          ? c.maxHeight * 0.97 - unit * 0.8
-                          : c.maxHeight * 0.5 + unit * 0.3,
-                      1.0,
-                      0,
+                  if (oneWord)
+                    // 壁のトンネルから、ワニがこちらへ迫ってくる
+                    Positioned.fill(
+                      child: TunnelField(
+                        game: game,
+                        holeIds: front,
+                        size: c.biggest,
+                        top: c.maxHeight * 0.4,
+                      ),
+                    )
+                  else
+                    Positioned.fill(
+                      child: row(front, c.maxHeight * 0.5 + unit * 0.3, 1.0, 0),
                     ),
-                  ),
                 ],
               );
             }
