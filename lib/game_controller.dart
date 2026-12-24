@@ -105,6 +105,7 @@ List<SpawnEvent> _buildKeyboardSchedule(Level level) {
 /// 同じ穴には重ならず、同じキーのワニが同時に2匹出ないようにする。
 /// 穴 = キーのレベルでは、穴とキーが同じになる。
 /// パニックタイムに入ると、出る間隔と迫ってくる時間が短くなる。
+/// 穴とキーが関係ない英字のレベル (1-2) では、全部のキーがひととおり出てから2周目に入る。
 List<SpawnEvent> _buildWaniSchedule(Level level) {
   final random = Random(level.id.codeUnits.fold<int>(17, (a, c) => a * 31 + c));
   final keys = level.keys.split('');
@@ -113,6 +114,8 @@ List<SpawnEvent> _buildWaniSchedule(Level level) {
   final holeBusyUntil = <String, double>{};
   final keyBusyUntil = <String, double>{};
   final events = <SpawnEvent>[];
+  final coverAll = !keyboard && !level.kana;
+  final notYet = <String>{};
   String? lastKey;
   String? lastHole;
 
@@ -127,10 +130,12 @@ List<SpawnEvent> _buildWaniSchedule(Level level) {
       for (final h in holes)
         if ((holeBusyUntil[h] ?? 0) <= t && h != lastHole) h,
     ];
+    if (notYet.isEmpty) notYet.addAll(keys);
     final freeKeys = [
       for (final k in keys)
         if ((keyBusyUntil[k] ?? 0) <= t &&
             k != lastKey &&
+            (!coverAll || notYet.contains(k)) &&
             (!keyboard || freeHoles.contains(k)))
           k,
     ];
@@ -140,6 +145,7 @@ List<SpawnEvent> _buildWaniSchedule(Level level) {
       events.add(SpawnEvent(atMs: t, key: key, upMs: upMs, hole: hole));
       holeBusyUntil[hole] = t + upMs + GameController.biteShowMs + 200;
       keyBusyUntil[key] = t + upMs + 100;
+      notYet.remove(key);
       lastKey = key;
       lastHole = hole;
     }
@@ -517,12 +523,16 @@ class GameController extends ChangeNotifier {
   }
 
   /// [key] で叩ける穴。顔を出しているワニを優先し、なければ叩いた直後のワニ。
+  /// [Level.oneWord] のレベルでは、上の囲みに出ているワニだけを叩ける。
   Hole? _holeFor(String key) {
     if (level.layout == HoleLayout.keyboard) return holes[key];
+    final focus = this.focus;
     Hole? recentHit;
     for (final hole in holes.values) {
       if (hole.letter != key) continue;
-      if (hole.state == CrocState.up) return hole;
+      if (hole.state == CrocState.up && (!level.oneWord || hole == focus)) {
+        return hole;
+      }
       if (hole.state == CrocState.hit) recentHit = hole;
     }
     return recentHit;

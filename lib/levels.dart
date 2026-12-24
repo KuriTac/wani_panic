@@ -86,7 +86,8 @@ class Level {
   /// ローマ字で打って叩く (打ち方は kana.dart の表)。
   final bool kana;
 
-  /// ワニに札を持たせず、畑の上の大きな囲みにひらがなを1つだけ出すか。
+  /// ワニに札を持たせず、畑の上の大きな囲みに文字 (英字かひらがな) を1つだけ出すか。
+  /// 次に押すキーは、下の補助キーボードで光らせる。
   /// 叩けるのは囲みに出ているワニだけ ([HoleLayout.free] のときだけ使う)。
   final bool oneWord;
 
@@ -139,8 +140,11 @@ const levelGroups = [
       Level(
         id: '1-2',
         name: 'ぜんぶ ミックス',
-        rows: [0, 1, 2],
         keys: allLetters,
+        // 2-1 と同じ5つのトンネル。穴とキーの場所は関係ない
+        oneWord: true,
+        layout: HoleLayout.free,
+        holeCount: 5,
         hint: 'うったら いつも ホームポジションに もどろう',
         speed: 1.1,
       ),
