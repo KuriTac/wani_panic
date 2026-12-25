@@ -38,11 +38,19 @@ class TunnelField extends StatelessWidget {
   final Size size;
   final double top;
 
+  static double _marginFor(double width) => width * 0.04;
+
+  /// 幅 [width] の畑に [count] 個のトンネルを並べたときの、[index] 番目の中心の x。
+  static double laneCenter(double width, int count, int index) {
+    final margin = _marginFor(width);
+    return margin + (width - margin * 2) / count * (index + 0.5);
+  }
+
   @override
   Widget build(BuildContext context) {
     final n = holeIds.length;
     final h = size.height - top;
-    final margin = size.width * 0.04;
+    final margin = _marginFor(size.width);
     final laneW = (size.width - margin * 2) / n;
     final wallBottom = top + h * 0.48;
     final tunnelW = laneW * 0.72;
@@ -139,7 +147,7 @@ class TunnelField extends StatelessWidget {
           ..._croc(
             game.holes[holeIds[i]]!,
             i,
-            centerX: margin + laneW * i + laneW / 2,
+            centerX: laneCenter(size.width, n, i),
             startY: tunnelTop + tunnelH * 0.62,
             endY: wallBottom + (size.height - wallBottom) * 0.36,
             crocW: crocW,

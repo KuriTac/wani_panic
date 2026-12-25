@@ -572,20 +572,29 @@ class _WaniField extends StatelessWidget {
             if (oneRow) {
               final focus = game.focus;
               final cardH = c.maxHeight * 0.3;
+              // ひらがなの囲みは真ん中に置いたまま。英字の札は、狙うワニの真上に出す
+              final cardX = focus == null || game.level.kana
+                  ? null
+                  : TunnelField.laneCenter(
+                      c.maxWidth,
+                      front.length,
+                      front.indexWhere((id) => game.holes[id] == focus),
+                    );
               return Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  if (oneWord)
+                  if (oneWord && (cardX != null || game.level.kana))
                     Positioned(
                       top: c.maxHeight * 0.04,
                       height: cardH,
-                      left: 0,
-                      right: 0,
+                      left: cardX == null ? 0 : cardX - cardH,
+                      right: cardX == null ? 0 : null,
+                      width: cardX == null ? null : cardH * 2,
                       child: Center(
                         child: _WordCard(
                           height: cardH,
                           letter: focus?.letter,
-                          furigana: focus == null
+                          furigana: focus == null || !game.level.kana
                               ? null
                               : game.spellingShownFor(focus),
                           typedCount: focus == null
@@ -630,8 +639,8 @@ class _WaniField extends StatelessWidget {
   }
 }
 
-/// 畑の上の大きな囲み。いま叩くワニのひらがなを1つだけ、大きく出す。
-/// 上にふりがな (打ったところはオレンジ)。ワニが迫ってくるほど、ふちが赤くなる。
+/// 畑の上の大きな囲み。いま叩くワニの文字を1つだけ、大きく出す。
+/// ひらがなには上にふりがなを付ける (打ったところはオレンジ)。ワニが迫ってくるほど、ふちが赤くなる。
 class _WordCard extends StatelessWidget {
   const _WordCard({
     required this.height,
@@ -643,7 +652,7 @@ class _WordCard extends StatelessWidget {
 
   final double height;
 
-  /// 出すひらがな。null ならワニがいないので空の囲み。
+  /// 出す文字。null ならワニがいないので空の囲み。
   final String? letter;
   final String? furigana;
   final int typedCount;
@@ -657,7 +666,7 @@ class _WordCard extends StatelessWidget {
     final furigana = this.furigana;
     final hot = ((danger - 0.5) / 0.5).clamp(0.0, 1.0);
     return Container(
-      width: height * 1.9,
+      width: height * (letter != null && furigana == null ? 1.3 : 1.9),
       height: height,
       decoration: BoxDecoration(
         color: letter == null
@@ -676,7 +685,7 @@ class _WordCard extends StatelessWidget {
           : Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (furigana != null)
+                if (furigana != null) ...[
                   Text.rich(
                     TextSpan(
                       children: [
@@ -695,11 +704,13 @@ class _WordCard extends StatelessWidget {
                       color: AppColors.text,
                     ),
                   ),
-                SizedBox(height: height * 0.04),
+                  SizedBox(height: height * 0.04),
+                ],
                 Text(
                   letter,
                   style: TextStyle(
-                    fontSize: height * 0.52,
+                    // ふりがなが無いときは、その分も大きく出す
+                    fontSize: height * (furigana == null ? 0.78 : 0.52),
                     height: 1,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFF333333),
@@ -719,6 +730,8 @@ class _HintBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wrong = game.wrongKey;
+    // 文字を1つずつ出すレベルでは、補助キーボードも出す
+    final guide = game.level.kana || game.level.oneWord;
     // 画面に無いキーを押したときは、何を押したかを出す。
     // 穴の下にキーの札が無いレベルでは、間違えたらいつも出す
     final showWrong =
@@ -758,14 +771,14 @@ class _HintBar extends StatelessWidget {
       textAlign: TextAlign.center,
       style: TextStyle(
         color: color,
-        fontSize: game.level.kana ? 22 : 26,
+        fontSize: guide ? 22 : 26,
         fontWeight: panicSoon ? FontWeight.w700 : FontWeight.w400,
       ),
     );
 
     return Container(
-      height: game.level.kana ? 150 : 84,
-      margin: EdgeInsets.fromLTRB(36, game.level.kana ? 10 : 16, 36, 20),
+      height: guide ? 150 : 84,
+      margin: EdgeInsets.fromLTRB(36, guide ? 10 : 16, 36, 20),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -773,7 +786,7 @@ class _HintBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: border, width: 2),
       ),
-      child: game.level.kana
+      child: guide
           ? Row(
               children: [
                 KeyGuide(
@@ -813,13 +826,19 @@ class _ReadyPanel extends StatelessWidget {
         Text(
           level.kana
               ? 'でてくる もじ: あ〜ん の ${level.keys.length}もじ'
+              : level.keys.length > 10
+              ? 'つかう キー: A〜Z ぜんぶ'
               : 'つかう キー: ${level.keys.split('').join(' ')}',
           style: const TextStyle(fontSize: 22, color: AppColors.text),
         ),
         if (level.isWani) ...[
           const SizedBox(height: 8),
           Text(
-            '${level.kana ? 'でてきた こが もっている もじを ローマじで' : 'でてきた こが もっている キーを'} うって たたこう。\n'
+            '${level.kana
+                ? 'うえに でた もじを ローマじで'
+                : level.oneWord
+                ? 'うえに でた もじの キーを'
+                : 'でてきた こが もっている キーを'} うって たたこう。\n'
             'おそいと せまってきて ガブッ! と かまれるよ',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 20, color: AppColors.text),
