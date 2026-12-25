@@ -36,7 +36,7 @@
 - トンネルは 2-1 と同じ 5 つで、トンネルとキーの場所は関係ありません
 - 狙うワニの上に大きな文字の札が 1 つ出ます。叩けるのは札が出ているワニだけです
 - 下の補助キーボードで、打つキーが光ります
-- 間に合わないと噛まれて 30 点減ります。パニックタイムはありません
+- 間に合わないと噛まれて 30 点減ります。パニックタイム(残り 12 秒から)も 1-1 と同じです
 
 | キー | 動き |
 | --- | --- |
@@ -121,7 +121,7 @@ flutter build macos --debug   # アプリを作る(上の wani_panic.app がで�
 
 - ラウンドの長さ: `lib/levels.dart` の `durationMs`(今は 45000 = 45 秒)
 - ステージの速さ: `lib/levels.dart` の各ステージの `speed`
-- 1-1 のパニックタイムの開始: `lib/levels.dart` の `panicAtMs`(今は 33000 = 残り 12 秒)
+- 1-1 と 1-2 のパニックタイムの開始: `lib/levels.dart` の `panicAtMs`(今は 33000 = 残り 12 秒)
 - 1-1 のワニが迫る時間と出る間隔: `lib/game_controller.dart` の `_buildWaniSchedule`
 - 噛まれたときの減点: `lib/game_controller.dart` の `bitePenalty`
 - ひらがなの打ち方とふりがな: `lib/kana.dart` の `romajiTable`(先頭がふりがなに出る打ち方)

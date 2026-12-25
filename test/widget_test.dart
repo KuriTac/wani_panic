@@ -185,7 +185,7 @@ void main() {
         );
       });
 
-      test('間に合わないと噛まれて30点減る。パニックタイムはない', () {
+      test('間に合わないと噛まれて30点減る', () {
         final e = mix.schedule.first;
         mix
           ..tick(e.atMs)
@@ -194,8 +194,20 @@ void main() {
         expect(mix.holes[e.hole]!.state, CrocState.escaped);
         expect(mix.bites, 1);
         expect(mix.score, 70);
-        mix.tick(mix.level.durationMs - mix.elapsedMs - 100);
+      });
+
+      test('残り12秒からパニックタイムになり、ワニが怒って出かたが速くなる', () {
+        final at = mix.level.panicAtMs!;
+        expect(mix.level.durationMs - at, 12000);
+        final before = mix.schedule.lastWhere((e) => e.atMs < at);
+        final during = mix.schedule.where((e) => e.atMs >= at).toList();
+        expect(during.length, greaterThan(10));
+        expect(during.first.upMs, lessThan(before.upMs));
+        mix.tick(at - 1);
         expect(mix.panic, isFalse);
+        mix.tick(during.first.atMs - mix.elapsedMs);
+        expect(mix.panic, isTrue);
+        expect(mix.holes[during.first.hole]!.angry, isTrue);
       });
 
       test('札に出ているワニだけを叩け、そのキーが光る', () {

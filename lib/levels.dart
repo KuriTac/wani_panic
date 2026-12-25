@@ -141,6 +141,7 @@ const levelGroups = [
         id: '1-2',
         name: 'ぜんぶ ミックス',
         keys: allLetters,
+        panicAtMs: 33000,
         // 2-1 と同じ5つのトンネル。穴とキーの場所は関係ない
         oneWord: true,
         layout: HoleLayout.free,
