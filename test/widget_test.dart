@@ -166,19 +166,11 @@ void main() {
       late GameController mix;
       setUp(() => mix = GameController(levelById('1-2'))..start());
 
-      void show(List<String> letters) {
-        for (var i = 0; i < letters.length; i++) {
-          mix.holes['$i']!
-            ..state = CrocState.up
-            ..letter = letters[i]
-            ..upMs = 4000
-            ..remainingMs = 3000.0 + i;
+      test('26個の穴 = キーで、26キーが1周目に全部出る', () {
+        expect(mix.holes.keys.toSet(), allLetters.split('').toSet());
+        for (final e in mix.schedule) {
+          expect(e.hole, e.key);
         }
-      }
-
-      test('5つのトンネルを全部使い、26キーが1周目に全部出る', () {
-        expect(mix.holes.keys, ['0', '1', '2', '3', '4']);
-        expect(mix.schedule.map((e) => e.hole).toSet(), mix.holes.keys.toSet());
         expect(
           mix.schedule.take(26).map((e) => e.key).toSet(),
           allLetters.split('').toSet(),
@@ -191,7 +183,7 @@ void main() {
           ..tick(e.atMs)
           ..score = 100
           ..tick(e.upMs + 1);
-        expect(mix.holes[e.hole]!.state, CrocState.escaped);
+        expect(mix.holes[e.key]!.state, CrocState.escaped);
         expect(mix.bites, 1);
         expect(mix.score, 70);
       });
@@ -208,33 +200,6 @@ void main() {
         mix.tick(during.first.atMs - mix.elapsedMs);
         expect(mix.panic, isTrue);
         expect(mix.holes[during.first.hole]!.angry, isTrue);
-      });
-
-      test('札に出ているワニだけを叩け、そのキーが光る', () {
-        show(['F', 'P']);
-        expect(mix.focus, mix.holes['0']);
-        expect(mix.nextKeys, {'F'});
-        expect(mix.pressKey('P'), isFalse);
-        expect(mix.misses, 1);
-        expect(mix.holes['1']!.state, CrocState.up);
-        expect(mix.pressKey('F'), isTrue);
-        // 叩いた直後の連打はミスにしない
-        expect(mix.pressKey('F'), isFalse);
-        expect(mix.misses, 1);
-        expect(mix.focus, mix.holes['1']);
-        expect(mix.nextKeys, {'P'});
-        expect(mix.pressKey('P'), isTrue);
-      });
-
-      test('全部すぐ叩くと満点になる', () {
-        var t = 0.0;
-        for (final e in mix.schedule) {
-          mix.tick(e.atMs - t);
-          t = e.atMs;
-          expect(mix.pressKey(e.key), isTrue);
-        }
-        mix.tick(mix.level.durationMs);
-        expect(mix.score, mix.maxScore);
       });
     });
 

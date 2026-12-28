@@ -63,6 +63,7 @@ class Level {
     this.wani = false,
     this.kana = false,
     this.oneWord = false,
+    this.coverAllKeys = false,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -86,10 +87,13 @@ class Level {
   /// ローマ字で打って叩く (打ち方は kana.dart の表)。
   final bool kana;
 
-  /// ワニに札を持たせず、畑の上の大きな囲みに文字 (英字かひらがな) を1つだけ出すか。
-  /// 次に押すキーは、下の補助キーボードで光らせる。
+  /// ワニに札を持たせず、畑の上の大きな囲みにひらがなを1つだけ出すか。
   /// 叩けるのは囲みに出ているワニだけ ([HoleLayout.free] のときだけ使う)。
   final bool oneWord;
+
+  /// 全部のキーがひととおり出てから、2周目に入るか。
+  /// false なら、キーの数が多いレベルでは一度も出ないキーがありうる。
+  final bool coverAllKeys;
 
   /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
   /// [HoleLayout.free] のレベルはいつもこの動き。
@@ -140,12 +144,11 @@ const levelGroups = [
       Level(
         id: '1-2',
         name: 'ぜんぶ ミックス',
+        rows: [0, 1, 2],
         keys: allLetters,
+        wani: true,
+        coverAllKeys: true,
         panicAtMs: 33000,
-        // 2-1 と同じ5つのトンネル。穴とキーの場所は関係ない
-        oneWord: true,
-        layout: HoleLayout.free,
-        holeCount: 5,
         hint: 'うったら いつも ホームポジションに もどろう',
         speed: 1.1,
       ),

@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../game_controller.dart';
-import '../levels.dart' show fingerFor;
+import '../levels.dart' show fingerFor, keyRows, rowOffsets;
 import '../theme.dart';
 import 'croc_painter.dart' show CrocMood;
 
@@ -14,6 +14,10 @@ const _post = Color(0xFFD9B56E);
 const _postDark = Color(0xFF9C7A35);
 const _tunnel = Color(0xFF1E140C);
 const _floor = Color(0xFFCFE3A0);
+
+/// [TunnelField] のうち、どこを描くか。段を重ねるとき ([TunnelKeyboard]) に、
+/// 上の段のワニが下の段の壁に隠れないよう、壁とワニを分けて描く。
+enum TunnelLayer { all, scene, crocs }
 
 /// 壁に並んだトンネルから、ワニがこちらに向かって前へ迫ってくる畑。
 /// 上の大きな囲みは [GameScreen] 側で出すので、ここでは壁と床とワニだけを描く。
@@ -27,7 +31,18 @@ class TunnelField extends StatelessWidget {
     required this.size,
     required this.top,
     this.keyPlates = false,
+    this.margin,
+    this.layer = TunnelLayer.all,
+    this.compact = false,
   });
+
+  /// 段が低いとき ([TunnelKeyboard])。キーの札が読めるように、壁と札の割合を大きくする。
+  final bool compact;
+
+  /// 左右の余白。null なら幅に合わせる。
+  final double? margin;
+
+  final TunnelLayer layer;
 
   /// トンネルの上に、キーの札を出すか (穴 = キーのレベル)。
   /// 穴の名前 ([holeIds]) がそのままキーになる。
@@ -38,96 +53,93 @@ class TunnelField extends StatelessWidget {
   final Size size;
   final double top;
 
-  static double _marginFor(double width) => width * 0.04;
-
-  /// 幅 [width] の畑に [count] 個のトンネルを並べたときの、[index] 番目の中心の x。
-  static double laneCenter(double width, int count, int index) {
-    final margin = _marginFor(width);
-    return margin + (width - margin * 2) / count * (index + 0.5);
-  }
-
   @override
   Widget build(BuildContext context) {
     final n = holeIds.length;
     final h = size.height - top;
-    final margin = _marginFor(size.width);
+    final margin = this.margin ?? size.width * 0.04;
+    final scene = layer != TunnelLayer.crocs;
     final laneW = (size.width - margin * 2) / n;
-    final wallBottom = top + h * 0.48;
+    final wallBottom = top + h * (compact ? 0.6 : 0.48);
+    final plateH = h * (compact ? 0.25 : 0.15);
     final tunnelW = laneW * 0.72;
-    final tunnelTop = top + h * (keyPlates ? 0.2 : 0.08);
+    final tunnelTop = top + (keyPlates ? plateH + h * 0.05 : h * 0.08);
     final tunnelH = wallBottom - tunnelTop;
     // ワニの大きさ (迫りきったときの1倍)。床に収まるよう高さでも決める
-    final crocW = min(laneW * 0.85, h * 0.55);
+    final crocW = min(laneW * 0.85, h * (compact ? 0.5 : 0.55));
     final focus = game.focus;
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         // 床
-        Positioned(
-          left: 0,
-          right: 0,
-          top: wallBottom,
-          bottom: 0,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _floor.withValues(alpha: 0.6),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(28),
-              ),
-            ),
-          ),
-        ),
-        // 壁
-        Positioned(
-          left: margin * 0.5,
-          right: margin * 0.5,
-          top: top,
-          height: wallBottom - top,
-          child: const CustomPaint(painter: _WallPainter()),
-        ),
-        for (var i = 0; i < n; i++) ...[
-          // トンネルの口
+        if (scene)
           Positioned(
-            left: margin + laneW * i + (laneW - tunnelW) / 2,
-            top: tunnelTop,
-            width: tunnelW,
-            height: tunnelH,
-            child: CustomPaint(
-              painter: _TunnelPainter(
-                focused: focus == game.holes[holeIds[i]],
-                danger: game.holes[holeIds[i]]!.approach,
+            left: 0,
+            right: 0,
+            top: wallBottom,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _floor.withValues(alpha: 0.6),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(28),
+                ),
               ),
             ),
           ),
-          // 仕切りの柱
-          if (i > 0)
+        // 壁
+        if (scene)
+          Positioned(
+            left: margin * 0.5,
+            right: margin * 0.5,
+            top: top,
+            height: wallBottom - top,
+            child: const CustomPaint(painter: _WallPainter()),
+          ),
+        if (scene)
+          for (var i = 0; i < n; i++) ...[
+            // トンネルの口
             Positioned(
-              left: margin + laneW * i - laneW * 0.07,
-              width: laneW * 0.14,
-              top: top - h * 0.03,
-              height: wallBottom - top + h * 0.06,
-              child: const CustomPaint(painter: _PostPainter()),
+              left: margin + laneW * i + (laneW - tunnelW) / 2,
+              top: tunnelTop,
+              width: tunnelW,
+              height: tunnelH,
+              child: CustomPaint(
+                painter: _TunnelPainter(
+                  focused: focus == game.holes[holeIds[i]],
+                  danger: game.holes[holeIds[i]]!.approach,
+                ),
+              ),
             ),
-        ],
+            // 仕切りの柱
+            if (i > 0)
+              Positioned(
+                left: margin + laneW * i - laneW * 0.07,
+                width: laneW * 0.14,
+                top: top - h * 0.03,
+                height: wallBottom - top + h * 0.06,
+                child: const CustomPaint(painter: _PostPainter()),
+              ),
+          ],
         // キーの札 (トンネルの上)
-        if (keyPlates)
+        if (scene && keyPlates)
           for (var i = 0; i < n; i++)
             Positioned(
               left: margin + laneW * i + laneW * 0.22,
               width: laneW * 0.56,
               top: top + h * 0.025,
-              height: h * 0.15,
+              height: plateH,
               child: _KeyPlate(
                 letter: holeIds[i],
                 target: game.holes[holeIds[i]]!.state == CrocState.up,
                 wrong: game.wrongKey == holeIds[i],
-                height: h * 0.15,
+                height: plateH,
               ),
             ),
         // 囲みに出ているワニのトンネルの上の ▼
         for (var i = 0; i < n; i++)
-          if (focus == game.holes[holeIds[i]])
+          if (scene && focus == game.holes[holeIds[i]])
             Positioned(
               left: margin + laneW * i,
               width: laneW,
@@ -143,15 +155,18 @@ class TunnelField extends StatelessWidget {
               ),
             ),
         // ワニ (前にいるワニほど上に重ねる)
-        for (final i in _byApproach(n))
-          ..._croc(
-            game.holes[holeIds[i]]!,
-            i,
-            centerX: laneCenter(size.width, n, i),
-            startY: tunnelTop + tunnelH * 0.62,
-            endY: wallBottom + (size.height - wallBottom) * 0.36,
-            crocW: crocW,
-          ),
+        if (layer != TunnelLayer.scene)
+          for (final i in _byApproach(n))
+            ..._croc(
+              game.holes[holeIds[i]]!,
+              i,
+              centerX: margin + laneW * i + laneW / 2,
+              startY: tunnelTop + tunnelH * 0.62,
+              endY:
+                  wallBottom +
+                  (size.height - wallBottom) * (compact ? 0.25 : 0.36),
+              crocW: crocW,
+            ),
       ],
     );
   }
@@ -342,6 +357,63 @@ class TunnelField extends StatelessWidget {
         ),
       ),
     ];
+  }
+}
+
+/// キーボードと同じ並びのトンネル。段ごとに壁があり、JIS 配列と同じように横にずれる。
+/// 穴の場所がそのままキーの場所になる。
+class TunnelKeyboard extends StatelessWidget {
+  const TunnelKeyboard({
+    super.key,
+    required this.game,
+    required this.rows,
+    required this.size,
+  });
+
+  final GameController game;
+
+  /// 出す段 ([keyRows] のインデックス)。
+  final List<int> rows;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    const side = 14.0; // 壁の左右の余白
+    const edge = 8.0; // 畑の左右の余白
+    final columns = rows
+        .map((r) => keyRows[r].length + rowOffsets[r])
+        .reduce(max);
+    final laneW = (size.width - (side + edge) * 2) / columns;
+    final rowH = size.height / rows.length;
+
+    Widget row(int i, TunnelLayer layer) {
+      final letters = keyRows[rows[i]].split('');
+      final width = letters.length * laneW + side * 2;
+      return Positioned(
+        left: edge + rowOffsets[rows[i]] * laneW,
+        top: rowH * i,
+        width: width,
+        height: rowH,
+        child: TunnelField(
+          game: game,
+          holeIds: letters,
+          size: Size(width, rowH),
+          top: rowH * 0.05,
+          margin: side,
+          keyPlates: true,
+          layer: layer,
+          compact: true,
+        ),
+      );
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final layer in [TunnelLayer.scene, TunnelLayer.crocs])
+          for (var i = 0; i < rows.length; i++) row(i, layer),
+      ],
+    );
   }
 }
 
@@ -769,7 +841,7 @@ class _KeyPlate extends StatelessWidget {
       child: Text(
         letter,
         style: TextStyle(
-          fontSize: height * 0.6,
+          fontSize: height * (height < 50 ? 0.75 : 0.6),
           height: 1,
           fontWeight: FontWeight.w800,
           color: AppColors.text,
