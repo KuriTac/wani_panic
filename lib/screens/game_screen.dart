@@ -414,29 +414,7 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     if (game.level.layout == HoleLayout.free) return _WaniField(game: game);
     final rows = game.level.rows;
-    final multiRow = rows.length > 1;
-    // ワニワニらしい1段のレベルは、壁のトンネルからワニが迫ってくる形にする
-    if (game.level.isWani && !multiRow) {
-      return Transform.translate(
-        offset: _biteShake(game),
-        child: Container(
-          decoration: BoxDecoration(
-            color: _fieldColor(game),
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: LayoutBuilder(
-            builder: (context, c) => TunnelField(
-              game: game,
-              holeIds: keyRows[rows.single].split(''),
-              size: c.biggest,
-              top: c.maxHeight * 0.06,
-              keyPlates: true,
-            ),
-          ),
-        ),
-      );
-    }
-
+    // 穴 = キーのレベル。壁のトンネルからワニが迫ってくる
     return Transform.translate(
       offset: _biteShake(game),
       child: Container(
@@ -444,54 +422,17 @@ class _Field extends StatelessWidget {
           color: _fieldColor(game),
           borderRadius: BorderRadius.circular(28),
         ),
-        alignment: Alignment.center,
         child: LayoutBuilder(
-          builder: (context, constraints) {
-            // 一番長い段 (ずれ込み) と段の数が収まる穴の大きさ
-            final columns = [
-              for (final row in rows)
-                keyRows[row].length + (multiRow ? rowOffsets[row] : 0),
-            ].reduce((a, b) => a > b ? a : b);
-            final unit = [
-              (constraints.maxWidth - 48) / columns,
-              (constraints.maxHeight - 24) / (rows.length * 1.95),
-              120.0,
-            ].reduce((a, b) => a < b ? a : b);
-            return _rows(rows, multiRow, unit);
-          },
+          builder: (context, c) => rows.length > 1
+              ? TunnelKeyboard(game: game, rows: rows, size: c.biggest)
+              : TunnelField(
+                  game: game,
+                  holeIds: keyRows[rows.single].split(''),
+                  size: c.biggest,
+                  top: c.maxHeight * 0.06,
+                  keyPlates: true,
+                ),
         ),
-      ),
-    );
-  }
-
-  Widget _rows(List<int> rows, bool multiRow, double unit) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final row in rows)
-            Padding(
-              // 複数の段を出すときは、JIS配列と同じように段をずらす
-              padding: EdgeInsets.only(
-                left: multiRow ? rowOffsets[row] * unit : 0,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final letter in keyRows[row].split(''))
-                    CrocHole(
-                      letter: letter,
-                      hole: game.holes[letter]!,
-                      active: game.usesKey(letter),
-                      wrong: game.wrongKey == letter,
-                      unit: unit,
-                      wani: game.level.isWani,
-                    ),
-                ],
-              ),
-            ),
-        ],
       ),
     );
   }

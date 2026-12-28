@@ -162,17 +162,45 @@ void main() {
       expect(game.holes[panicEvent.hole]!.angry, isTrue);
     });
 
-    test('1-2 は今までどおり穴 = キーで、噛まれない', () {
-      final mix = GameController(levelById('1-2'))..start();
-      expect(mix.holes.length, 26);
-      final e = mix.schedule.first;
-      expect(e.hole, e.key);
-      mix
-        ..tick(e.atMs)
-        ..tick(e.upMs + 1);
-      expect(mix.holes[e.key]!.state, CrocState.escaped);
-      expect(mix.bites, 0);
-      expect(mix.panic, isFalse);
+    group('1-2 ぜんぶ ミックス', () {
+      late GameController mix;
+      setUp(() => mix = GameController(levelById('1-2'))..start());
+
+      test('26個の穴 = キーで、26キーが1周目に全部出る', () {
+        expect(mix.holes.keys.toSet(), allLetters.split('').toSet());
+        for (final e in mix.schedule) {
+          expect(e.hole, e.key);
+        }
+        expect(
+          mix.schedule.take(26).map((e) => e.key).toSet(),
+          allLetters.split('').toSet(),
+        );
+      });
+
+      test('間に合わないと噛まれて30点減る', () {
+        final e = mix.schedule.first;
+        mix
+          ..tick(e.atMs)
+          ..score = 100
+          ..tick(e.upMs + 1);
+        expect(mix.holes[e.key]!.state, CrocState.escaped);
+        expect(mix.bites, 1);
+        expect(mix.score, 70);
+      });
+
+      test('残り12秒からパニックタイムになり、ワニが怒って出かたが速くなる', () {
+        final at = mix.level.panicAtMs!;
+        expect(mix.level.durationMs - at, 12000);
+        final before = mix.schedule.lastWhere((e) => e.atMs < at);
+        final during = mix.schedule.where((e) => e.atMs >= at).toList();
+        expect(during.length, greaterThan(10));
+        expect(during.first.upMs, lessThan(before.upMs));
+        mix.tick(at - 1);
+        expect(mix.panic, isFalse);
+        mix.tick(during.first.atMs - mix.elapsedMs);
+        expect(mix.panic, isTrue);
+        expect(mix.holes[during.first.hole]!.angry, isTrue);
+      });
     });
 
     test('全部すぐ叩くと満点になる', () {

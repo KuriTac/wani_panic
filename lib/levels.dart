@@ -63,6 +63,7 @@ class Level {
     this.wani = false,
     this.kana = false,
     this.oneWord = false,
+    this.coverAllKeys = false,
     this.durationMs = 45000,
     this.speed = 1.0,
   });
@@ -89,6 +90,10 @@ class Level {
   /// ワニに札を持たせず、畑の上の大きな囲みにひらがなを1つだけ出すか。
   /// 叩けるのは囲みに出ているワニだけ ([HoleLayout.free] のときだけ使う)。
   final bool oneWord;
+
+  /// 全部のキーがひととおり出てから、2周目に入るか。
+  /// false なら、キーの数が多いレベルでは一度も出ないキーがありうる。
+  final bool coverAllKeys;
 
   /// ワニワニらしい動き (ワニが迫ってきて、間に合わないと噛まれる) にするか。
   /// [HoleLayout.free] のレベルはいつもこの動き。
@@ -141,6 +146,9 @@ const levelGroups = [
         name: 'ぜんぶ ミックス',
         rows: [0, 1, 2],
         keys: allLetters,
+        wani: true,
+        coverAllKeys: true,
+        panicAtMs: 33000,
         hint: 'うったら いつも ホームポジションに もどろう',
         speed: 1.1,
       ),
